@@ -1,0 +1,59 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from dh import sources
+
+
+def _cases(n=4, days=22):
+    t = np.linspace(0, days * 1.4 / 365, days + 1)
+    return [{"date": pd.Timestamp("2016-01-29") + pd.offsets.MonthEnd(i), "kind": "call",
+             "F": np.full(days + 1, 100.0 + i), "t": t, "T": t[-1], "K": 100.0 + i,
+             "vol": 0.15, "settle": 100.0 + i} for i in range(n)]
+
+
+PARAMS = {"omega": 2e-6, "alpha": 0.02, "gamma": 0.1, "beta": 0.88, "eta": 8.0, "lam": -0.1}
+
+
+def test_fit_refuses_returns_after_2014():
+    r = pd.Series(0.001, index=pd.bdate_range("2014-06-02", "2015-02-27"))
+    with pytest.raises(ValueError, match="before 2015"):
+        sources.fit_garch(r)
+
+
+def test_splice_keeps_fit_window_and_prefers_lake():
+    y = pd.Series(1.0, index=pd.bdate_range("2007-01-01", "2014-12-31"))
+    lake = pd.Series(2.0, index=pd.bdate_range("2013-02-08", "2016-12-30"))
+    s = sources.splice(y, lake)
+    assert s.index.min() == sources.FIT_START and s.index.max() <= sources.FIT_END
+    assert (s[s.index >= "2013-02-08"] == 2.0).all() and (s[s.index < "2013-02-08"] == 1.0).all()
+
+
+def test_missing_days_are_not_zero_returns():
+    close = pd.Series([100.0, 101.0, 103.0], index=pd.to_datetime(["2010-01-04", "2010-01-05",
+                                                                  "2010-01-08"]))
+    r = sources.log_returns(close)
+    assert len(r) == 2 and (r != 0).all()
+
+
+def test_simulated_months_have_no_drift_and_are_seeded():
+    cases = _cases()
+    a = sources.simulate_garch(PARAMS, cases, np.full(4, 0.01), 20000, seed=7)
+    b = sources.simulate_garch(PARAMS, cases, np.full(4, 0.01), 20000, seed=7)
+    assert all(np.array_equal(x["F"], y["F"]) for x, y in zip(a[:50], b[:50], strict=True))
+    growth = np.array([m["F"][-1] / m["F"][0] for m in a])
+    assert abs(growth.mean() - 1) < 2e-3
+    assert all(len(m["F"]) == len(cases[0]["F"]) and m["F"][0] == m["F"][0] for m in a[:10])
+
+
+def test_bootstrap_uses_contiguous_real_blocks():
+    r = pd.Series(np.arange(1, 301) * 1e-4)  # distinct values reveal positions
+    m = sources.bootstrap(r, _cases(), 50, seed=3, block=5)
+    X = np.array([np.diff(np.log(x["F"])) for x in m])
+    # the drift shift is per step, the same for every draw, so it cancels between draws: within
+    # a first block each draw's returns rise by exactly one real day (1e-4)
+    d = np.diff(X[:, :5], axis=1)
+    assert np.allclose(d - d[0], 0, atol=1e-12)
+    raw = X - X[0]  # differences between draws are differences of real values
+    assert np.allclose(raw / 1e-4, np.round(raw / 1e-4), atol=1e-6)
+    assert np.allclose(np.exp(X).mean(axis=0), 1, atol=1e-12)  # each day's growth averages 1
