@@ -17,7 +17,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from dh import bs, data
+from dh import bs, costs, data
 
 N_IN = 5
 SCALE = (1.0, 10.0, 5.0, 5.0, 1.0)  # brings the inputs to similar sizes before the first layer
@@ -101,6 +101,33 @@ def bs_delta(b: dict, k: int, held) -> torch.Tensor:
     d = bs.delta(b["F"][:, k].double().numpy(), b["K"].double().numpy(), left.double().numpy(),
                  b["r"], b["vol"].double().numpy(), b["kind"])
     return torch.as_tensor(d, dtype=b["F"].dtype)
+
+
+def trade_cost_t(units: torch.Tensor, F: torch.Tensor) -> torch.Tensor:
+    """`costs.trade_cost` on tensors: proportional charges by side plus the order fee when
+    anything trades (the fee has no gradient)."""
+    rate = torch.where(units > 0, torch.full_like(F, costs.RATE_BUY),
+                       torch.full_like(F, costs.RATE_SELL))
+    return units.abs() * F * rate + costs.ORDER * (units != 0).to(F.dtype)
+
+
+def band(h: float):
+    """The delta band as a hedge function: trade to the Black-76 delta on the first day and
+    whenever it has moved more than h from the hedge held (h = 0: every day)."""
+    def hedge(b: dict, k: int, held: torch.Tensor) -> torch.Tensor:
+        target = bs_delta(b, k, held)
+        if k == 0:
+            return target
+        return torch.where((target - held).abs() > h, target, held)
+    return hedge
+
+
+def mean_variance(lam: float):
+    """Loss = -mean + lam/2 * variance of the result in % of F0 (higher mean, less risk)."""
+    def loss(p: torch.Tensor, b: dict) -> torch.Tensor:
+        x = 100 * p / b["F"][:, 0]
+        return -x.mean() + 0.5 * lam * x.var()
+    return loss
 
 
 def variance_loss(p: torch.Tensor, b: dict) -> torch.Tensor:

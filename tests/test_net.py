@@ -71,3 +71,30 @@ def test_a_network_without_costs_ignores_the_hedge_held():
         assert torch.equal(m(x), m(y))
     assert net.export(m)["scale"][4] == 0.0
     assert net.Hedger("put").scale[4] != 0.0
+
+
+def test_torch_trade_cost_matches_numpy():
+    u = torch.tensor([0.3, -0.2, 0.0], dtype=torch.float64)
+    F = torch.tensor([20000.0, 21000.0, 22000.0], dtype=torch.float64)
+    got = net.trade_cost_t(u, F)
+    want = [costs.trade_cost(0.3, 20000.0), costs.trade_cost(-0.2, 21000.0), 0.0]
+    assert np.allclose(got.numpy(), want, rtol=0, atol=1e-12)
+
+
+def test_torch_band_with_costs_matches_numpy_band_hedge():
+    for kind, m, h in (("call", 1.0, 0.03), ("put", 0.95, 0.01), ("call", 1.0, 0.0)):
+        c = _month(seed=7, kind=kind, m=m)
+        want, cost, _ = costs.band_hedge(c["F"], c["t"], c["K"], c["T"], R, c["vol"], kind,
+                                         c["settle"], h)
+        b = net.batch([c], np.array([0.01]), dtype=torch.float64)
+        p, paid = net.pnl(b, net.band(h), net.trade_cost_t)
+        assert np.isclose(float(p[0]), want, rtol=0, atol=1e-8)
+        assert np.isclose(float(paid[0]), cost, rtol=0, atol=1e-8)
+
+
+def test_mean_variance_rewards_a_higher_mean():
+    b = {"F": torch.full((4, 2), 100.0)}
+    lo = torch.tensor([0.0, 1.0, 0.0, 1.0])
+    loss = net.mean_variance(1.0)
+    assert loss(lo + 0.5, b) < loss(lo, b)
+    assert torch.isclose(loss(lo, b), -lo.mean() + 0.5 * lo.var())
