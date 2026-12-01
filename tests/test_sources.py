@@ -6,10 +6,12 @@ from dh import sources
 
 
 def _cases(n=4, days=22):
+    """n months, each a call and a put on one path (as month_cases)."""
     t = np.linspace(0, days * 1.4 / 365, days + 1)
-    return [{"date": pd.Timestamp("2016-01-29") + pd.offsets.MonthEnd(i), "kind": "call",
-             "F": np.full(days + 1, 100.0 + i), "t": t, "T": t[-1], "K": 100.0 + i,
-             "vol": 0.15, "settle": 100.0 + i} for i in range(n)]
+    return [{"date": pd.Timestamp("2016-01-29") + pd.offsets.MonthEnd(i), "kind": kind,
+             "F": np.full(days + 1, 100.0 + i), "t": t, "T": t[-1], "K": (100.0 + i) * m,
+             "vol": 0.15, "settle": 100.0 + i}
+            for i in range(n) for kind, m in (("call", 1.0), ("put", 0.95))]
 
 
 PARAMS = {"omega": 2e-6, "alpha": 0.02, "gamma": 0.1, "beta": 0.88, "eta": 8.0, "lam": -0.1}
@@ -38,8 +40,8 @@ def test_missing_days_are_not_zero_returns():
 
 def test_simulated_months_have_no_drift_and_are_seeded():
     cases = _cases()
-    a = sources.simulate_garch(PARAMS, cases, np.full(4, 0.01), 20000, seed=7)
-    b = sources.simulate_garch(PARAMS, cases, np.full(4, 0.01), 20000, seed=7)
+    a = sources.simulate_garch(PARAMS, cases, np.full(8, 0.01), 20000, seed=7)
+    b = sources.simulate_garch(PARAMS, cases, np.full(8, 0.01), 20000, seed=7)
     assert all(np.array_equal(x["F"], y["F"]) for x, y in zip(a[:50], b[:50], strict=True))
     growth = np.array([m["F"][-1] / m["F"][0] for m in a])
     assert abs(growth.mean() - 1) < 2e-3
@@ -57,3 +59,14 @@ def test_bootstrap_uses_contiguous_real_blocks():
     raw = X - X[0]  # differences between draws are differences of real values
     assert np.allclose(raw / 1e-4, np.round(raw / 1e-4), atol=1e-6)
     assert np.allclose(np.exp(X).mean(axis=0), 1, atol=1e-12)  # each day's growth averages 1
+
+
+def test_call_and_put_share_one_simulated_path():
+    cases = _cases()
+    for m in (sources.simulate_garch(PARAMS, cases, np.full(8, 0.01), 50, seed=1),
+              sources.bootstrap(pd.Series(np.linspace(-0.01, 0.01, 300)), cases, 50, seed=1)):
+        assert len(m) == 100
+        for c, p in zip(m[0::2], m[1::2], strict=True):
+            assert (c["kind"], p["kind"]) == ("call", "put") and np.array_equal(c["F"], p["F"])
+    with pytest.raises(ValueError, match="pairs"):
+        sources.bootstrap(pd.Series(np.zeros(300)), cases[:3], 5, seed=1)

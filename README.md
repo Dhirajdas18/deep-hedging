@@ -39,22 +39,22 @@ A is a GJR-GARCH model (volatility that clusters and rises more after falls than
 skewed fat-tailed daily shocks; each month starts at the volatility of NIFTY's last 20 days before the
 sale. Source B joins random 5-day runs of real 2007–2014 returns. Both copy each real month's terms
 (strike, days to expiry, the volatility the option was sold at) and have no drift. For each statistic,
-the real months' median is compared with the 5–95% range of that median over 200 groups of 142
-simulated option months.
+the real months' median is compared with the 5–95% range of that median over 200 groups of 71
+simulated months (a month's call and put share one path, in the real data and in the simulations).
 
-- **Source A matched all five statistics.** Median realised volatility: real 12.7%, A's range 12.5–14.4%.
-  Median worst day: real −1.52%, A −1.67 to −1.43%. Days moving more than 3%: real 2.0%, A 1.4–3.5%.
-- **Source B missed all five.** Its months move at 20.9–23.3% a year against the real 12.7%, and 5.8–7.7%
+- **Source A matched all five statistics.** Median realised volatility: real 12.7%, A's range 12.1–14.5%.
+  Median worst day: real −1.52%, A −1.69 to −1.36%. Days moving more than 3%: real 2.0%, A 1.1–4.2%.
+- **Source B missed all five.** Its months move at 20.6–23.9% a year against the real 12.7%, and 5.3–8.2%
   of its days move more than 3% against 2.0%. The 2007–2014 returns it resamples moved at 26.0% a year
   and include 2008.
-- **The delta-band book makes money in A's months and loses in B's.** Median sold option after costs:
-  real +0.11% of NIFTY, A +0.05 to +0.12%, B −0.51 to −0.25%. A network trained on B learns in a world
+- **The delta-band book makes money in A's months and loses in B's.** Median month (call plus
+  put) after costs: real +0.26% of NIFTY, A +0.05 to +0.32%, B −1.35 to −0.68%. A network trained on B learns in a world
   where selling options loses.
 - **The fitted model has volatility that lasts and reacts to falls.** Falls add 0.141 to the next day's
-  variance weight against 0.011 for rises; persistence 0.993; long-run volatility 29.7% a year (the
+  variance weight against 0.011 for rises; persistence 0.992 (shocks are falls on 49.3% of days); long-run volatility 28.0% a year (the
   2007–2014 average, pulled up by 2008).
 - **Real tails sit inside A's wide range.** Excess kurtosis of all real days is 25.1 (March 2020); A's
-  groups range from 3.8 to 48.9, B's from 4.4 to 16.0.
+  groups range from 2.4 to 35.9, B's from 2.5 to 17.4.
 
 ## Quick start
 
@@ -80,7 +80,7 @@ folder holding `market.parquet` with NIFTY's daily close. Neither is committed.
 - `src/dh/site.py`, `src/dh/page.html`: the lab page.
 - Conventions: money in rupees per unit of NIFTY, results in % of NIFTY's value; one hedge decision per
   trading day at the close; rate 6.5% a year.
-- Data: NSE F&O bhavcopy via implied-vol-surface, NSE bhavcopy archive, Yahoo Finance (NIFTY 2007–2012).
+- Data: NSE F&O bhavcopy via implied-vol-surface, NSE bhavcopy archive, Yahoo Finance (NIFTY 2007-09 to 2013-02).
 - Charts: one per finding, a GIF that grows and a large PNG, in `docs/img`.
 
 Research only, not investment advice. MIT licence.

@@ -31,7 +31,7 @@ def _load(name: str) -> dict | None:
 
 LABELS = {"realised vol %": "Volatility, % a year",
           "worst day %": "Worst day, %",
-          "band book % of F": "Band book, % of NIFTY",
+          "band book % of F": "Call + put book, % of NIFTY",
           "days over 3% (pooled share %)": "Days over 3%, % of days",
           "excess kurtosis (pooled)": "Fat tails (kurtosis)"}
 

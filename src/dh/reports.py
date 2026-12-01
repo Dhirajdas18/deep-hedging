@@ -13,7 +13,7 @@ DOCS = Path("docs/data")
 SEED_A, SEED_B, GROUPS = 1, 2, 200
 LABELS = {"realised vol %": "Realised volatility over the month (% a year), median",
           "worst day %": "Worst day of the month (%), median",
-          "band book % of F": "Sold option, delta band, after costs (% of NIFTY), median",
+          "band book % of F": "Call + put, delta band, after costs (% of NIFTY), median",
           "days over 3% (pooled share %)": "Days moving more than 3% (% of all days)",
           "excess kurtosis (pooled)": "Fat tails of daily moves (excess kurtosis, all days)"}
 
@@ -44,21 +44,26 @@ def report_months(out_dir: Path) -> dict:
     p = sources.fit_garch(r)
     cases = data.month_cases()
     nifty = data.nifty_close()
+    nifty = nifty[nifty.index < data.TEST_START]
     s0 = np.array([sources.hist20(nifty, c["date"]) for c in cases])
-    n = len(cases) * GROUPS
+    n = len(cases) // 2 * GROUPS  # simulated paths (months), each a call and a put
     src = {"A": sources.simulate_garch(p, cases, s0, n, SEED_A),
            "B": sources.bootstrap(r, cases, n, SEED_B)}
     cmp = {k: months.compare(cases, v) for k, v in src.items()}
 
-    pers = p["alpha"] + p["gamma"] / 2 + p["beta"]
+    from arch.univariate import SkewStudent
+
+    down = float(SkewStudent().cdf(np.array([0.0]), [p["eta"], p["lam"]])[0])
+    pers = p["alpha"] + p["gamma"] * down + p["beta"]  # gamma counts on down days only
     res = {"fit": f"{len(r):,} daily returns {r.index.min():%Y-%m-%d} to {r.index.max():%Y-%m-%d}, "
                   f"volatility {100 * r.std() * np.sqrt(252):.1f}% a year",
            "GJR-GARCH": f"alpha {p['alpha']:.3f}, gamma (extra after falls) {p['gamma']:.3f}, "
-                        f"beta {p['beta']:.3f}, persistence {pers:.3f}, long-run volatility "
+                        f"beta {p['beta']:.3f}, persistence {pers:.4f} (down days "
+                        f"{100 * down:.1f}%), long-run volatility "
                         f"{100 * np.sqrt(p['omega'] / (1 - pers) * 252):.1f}%; skewed-t shape "
                         f"{p['eta']:.1f}, skew {p['lam']:.3f}",
-           "real months": f"{len(cases)} options ({len(cases) // 2} month-ends 2015-2020); "
-                          f"{n:,} simulated per source in {GROUPS} groups"}
+           "real months": f"{len(cases) // 2} month-ends 2015-2020 (a call and a put each); "
+                          f"{n:,} simulated months per source in {GROUPS} groups"}
     for s in months.STATS:
         a, b = cmp["A"][s], cmp["B"][s]
         res[s] = (f"real {a['real']:.2f}; A {a['lo']:.2f} to {a['hi']:.2f} "
@@ -68,16 +73,13 @@ def report_months(out_dir: Path) -> dict:
     days = max(len(c["F"]) for c in cases) - 1
     real = _cum(cases[::2], days)  # one path per month (call and put share it)
     q = [5, 25, 50, 75, 95]
-    bands = {k: np.nanpercentile(_cum(v, days), q, axis=0) for k, v in src.items()}
-    rng = np.random.default_rng(0)
-    pick = rng.choice(n, 30, replace=False)
+    bands = {k: np.nanpercentile(_cum(v[::2], days), q, axis=0) for k, v in src.items()}
     r2 = lambda a: np.where(np.isnan(a), None, np.round(a, 2)).tolist()  # noqa: E731
     _write("months", {
         "params": {k: float(v) for k, v in p.items()}, "n": n,
         "stats": {k: {s: v[s] for s in months.STATS} for k, v in cmp.items()},
         "dates": [f"{c['date']:%Y-%m}" for c in cases[::2]],
-        "real": r2(real), "bands": {k: r2(v) for k, v in bands.items()},
-        "samples": {k: r2(_cum([v[i] for i in pick], days)) for k, v in src.items()}})
+        "real": r2(real), "bands": {k: r2(v) for k, v in bands.items()}})
 
     # chart 1: where the months go, simulated bands vs real paths
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharey=True)

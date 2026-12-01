@@ -1,12 +1,13 @@
 """Do the training months look like the real ones? Each source makes simulated months that copy
 the 2015-2020 validation months' terms; for each statistic, the real months' median is compared
-with the spread of that median over many same-sized groups of simulated months. A source "matches"
-a statistic when the real median lies inside the groups' 5th-95th percentile band.
+with the spread of that median over many groups of as many simulated months. A source "matches" a
+statistic when the real median lies inside the groups' 5th-95th percentile band.
 
-Statistics per option month (daily log returns of the forward, sale to settlement): realised
-volatility (a year, 252 days), worst day, and the dhs/07 book's result for that option with the
-delta band (after futures and option costs, % of the forward); per group, pooling all its daily
-returns: the share of days moving more than 3% and the excess kurtosis.
+Units are months (71 real): a month's call and put share one path, so path statistics count each
+path once and the book adds the call and the put, as dhs/07 does. Per month (daily log returns of
+the forward, sale to settlement): realised volatility (a year, 252 days), worst day, and the dhs/07
+book with the delta band, call plus put, after futures and option costs (% of the forward). Per
+group, pooling all its daily returns: the share of days moving more than 3% and the excess kurtosis.
 """
 
 import math
@@ -32,26 +33,30 @@ def option_net(c: dict) -> float:
 
 
 def per_month(cases: list[dict]) -> dict:
+    """Per month; cases are (call, put) pairs on one path."""
+    book = np.array([option_net(c) for c in cases])
+    cases = cases[::2]
     r = [np.diff(np.log(c["F"])) for c in cases]
     return {"realised vol %": np.array([100 * math.sqrt((x**2).mean() * 252) for x in r]),
             "worst day %": np.array([100 * x.min() for x in r]),
-            "band book % of F": np.array([option_net(c) for c in cases]),
+            "band book % of F": book[0::2] + book[1::2],
             "_returns": r}
 
 
 def compare(real: list[dict], sims: list[dict], q=(5, 95)) -> dict:
-    """Real median vs the band of medians over groups of len(real) simulated months."""
+    """Real median vs the band of medians over groups of as many simulated months as real ones."""
     a, b = per_month(real), per_month(sims)
-    g = len(sims) // len(real)
+    n = len(a["_returns"])
+    g = len(b["_returns"]) // n
     out = {}
     for s in STATS:
         if s in POOLED:
-            f, n = POOLED[s], len(real)
+            f = POOLED[s]
             rv = f(np.concatenate(a["_returns"]))
             meds = np.array([f(np.concatenate(b["_returns"][i * n:(i + 1) * n])) for i in range(g)])
         else:
             rv = float(np.median(a[s]))
-            meds = np.median(b[s][: g * len(real)].reshape(g, len(real)), axis=1)
+            meds = np.median(b[s][: g * n].reshape(g, n), axis=1)
         lo, mid, hi = np.percentile(meds, [q[0], 50, q[1]])
         out[s] = {"real": rv, "lo": float(lo), "mid": float(mid), "hi": float(hi),
                   "match": bool(lo <= rv <= hi)}

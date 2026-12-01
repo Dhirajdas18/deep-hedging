@@ -81,13 +81,23 @@ def fit_garch(r: pd.Series) -> dict:
 
 
 def _months(cases, steps_r, idx) -> list[dict]:
+    """Path j copies real month idx[j]: its call and put (cases 2m, 2m+1) on the same path, as in
+    the real book."""
     out = []
-    for j, i in enumerate(idx):
-        c = cases[i]
-        n = len(c["F"]) - 1
-        F = c["F"][0] * np.exp(np.r_[0.0, np.cumsum(steps_r[j, :n])])
-        out.append({**c, "F": F, "settle": float(F[-1]), "real": c["date"]})
+    for j, m in enumerate(idx):
+        for c in cases[2 * m: 2 * m + 2]:
+            n = len(c["F"]) - 1
+            F = c["F"][0] * np.exp(np.r_[0.0, np.cumsum(steps_r[j, :n])])
+            out.append({**c, "F": F, "settle": float(F[-1])})
     return out
+
+
+def _pairs(cases) -> int:
+    """Number of months; cases come as (call, put) pairs on one path, as from month_cases."""
+    if len(cases) % 2 or any(not np.array_equal(cases[i]["F"], cases[i + 1]["F"])
+                             for i in range(0, len(cases), 2)):
+        raise ValueError("cases must come in (call, put) pairs sharing one path")
+    return len(cases) // 2
 
 
 def _no_drift(x: np.ndarray) -> np.ndarray:
@@ -97,12 +107,13 @@ def _no_drift(x: np.ndarray) -> np.ndarray:
 
 def simulate_garch(params: dict, cases: list[dict], sigma0: np.ndarray, n: int,
                    seed: int) -> list[dict]:
-    """n months; month j copies cases[idx[j]] and starts at daily variance sigma0[idx[j]]**2."""
+    """n paths (2n option cases); path j copies real month idx[j] and starts at the daily
+    variance sigma0 of that month's call (sigma0 is per case, as cases)."""
     rng = np.random.default_rng(seed)
-    idx = rng.integers(len(cases), size=n)
+    idx = rng.integers(_pairs(cases), size=n)
     steps = max(len(c["F"]) for c in cases) - 1
     shocks = SkewStudent().ppf(rng.uniform(size=(n, steps)), [params["eta"], params["lam"]])
-    var = np.asarray(sigma0, float)[idx] ** 2
+    var = np.asarray(sigma0, float)[2 * idx] ** 2
     x = np.empty((n, steps))
     for k in range(steps):
         x[:, k] = np.sqrt(var) * shocks[:, k]
@@ -112,9 +123,10 @@ def simulate_garch(params: dict, cases: list[dict], sigma0: np.ndarray, n: int,
 
 
 def bootstrap(r: pd.Series, cases: list[dict], n: int, seed: int, block: int = 5) -> list[dict]:
-    """n months built from random contiguous `block`-day runs of the real returns r."""
+    """n paths (2n option cases) built from random contiguous `block`-day runs of the real
+    returns r."""
     rng = np.random.default_rng(seed)
-    idx = rng.integers(len(cases), size=n)
+    idx = rng.integers(_pairs(cases), size=n)
     steps = max(len(c["F"]) for c in cases) - 1
     v = r.to_numpy()
     k = -(-steps // block)
