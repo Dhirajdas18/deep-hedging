@@ -62,3 +62,19 @@ def compare(real: list[dict], sims: list[dict], q=(5, 95)) -> dict:
                   "match": bool(lo <= rv <= hi)}
     out["_groups"] = g
     return out
+
+
+def worst_fall(x: np.ndarray) -> float:
+    """Largest drop of the running sum of monthly results from its previous high (as dhs
+    `verdict.summary`: highs counted from the first month, not from zero)."""
+    run = np.cumsum(x)
+    return float(-(run - np.maximum.accumulate(run)).min())
+
+
+def choose(rows: list[dict]) -> dict:
+    """The fixed rule (runs/choice-rule.md): among rows with mean > 0 and fall <= 24 x mean, the
+    highest mean (equal to 3 decimals -> the smaller fall); if none qualify, the smallest fall."""
+    ok = [r for r in rows if r["mean"] > 0 and r["fall"] <= 24 * r["mean"]]
+    if not ok:
+        return min(rows, key=lambda r: r["fall"])
+    return min(ok, key=lambda r: (-round(r["mean"], 3), r["fall"]))

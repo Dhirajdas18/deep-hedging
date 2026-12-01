@@ -92,3 +92,23 @@ def test_gbm_moves_each_option_at_its_own_sold_vol():
     for kind, vol in (("call", 0.15), ("put", 0.25)):
         r = np.array([np.diff(np.log(c["F"])) for c in m if c["kind"] == kind])
         assert np.isclose(r.var(axis=0).mean() / dt, vol**2, rtol=0.03)
+
+
+def test_worst_fall_matches_the_running_sum_drawdown():
+    from dh import months
+
+    x = np.array([1.0, -2.0, 0.5, -1.0, 3.0, -0.5])
+    # running sum 1, -1, -0.5, -1.5, 1.5, 1.0: worst drop from a high is 1 -> -1.5 = 2.5
+    assert months.worst_fall(x) == 2.5
+
+
+def test_choice_rule_keeps_qualifiers_then_highest_mean():
+    from dh import months
+
+    rows = [{"name": "a", "mean": 0.10, "fall": 1.0},   # qualifies (1.0 <= 2.4)
+            {"name": "b", "mean": 0.20, "fall": 5.0},   # higher mean, fall > 4.8: out
+            {"name": "c", "mean": 0.10, "fall": 0.5},   # ties a to 3 decimals, smaller fall
+            {"name": "d", "mean": -0.1, "fall": 0.1}]   # loses money: out
+    assert months.choose(rows)["name"] == "c"
+    none = [{"name": "a", "mean": -0.1, "fall": 3.0}, {"name": "b", "mean": 0.01, "fall": 2.0}]
+    assert months.choose(none)["name"] == "b"  # nobody qualifies: smallest fall
