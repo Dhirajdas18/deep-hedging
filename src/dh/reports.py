@@ -394,3 +394,104 @@ def report_costs(out_dir: Path) -> dict:
 
 
 REPORTS["costs"] = report_costs
+
+
+RISKS = (("mean–variance λ 1", "mean_variance", 1.0), ("mean–variance λ 4", "mean_variance", 4.0),
+         ("expected shortfall 95%", "expected_shortfall", 0.95), ("entropic γ 1", "entropic", 1.0),
+         ("entropic γ 4", "entropic", 4.0))
+
+
+def report_risk(out_dir: Path) -> dict:
+    """What risk the hedge fights. With 2026 futures costs, one network per option and risk measure
+    (mean-variance lambda 1 and 4, expected shortfall 95%, entropic gamma 1 and 4), trained on the
+    dh/03 source-A months and scored on the same 10,000 held-out months: every measure for every
+    network, the tail, the hedge's distance from the delta, and the indifference price: every
+    measure here is cash-invariant, so adding rho(x) to every month's result (at expiry, % of F0)
+    makes the sale just worth it; reported beside the average premium received. Then,
+    reported only, the 71 real 2015-2020 months. Needs DH_LAKE_DIR and DH_IV_DIR."""
+    import torch
+
+    from dh import net, sources
+
+    torch.set_num_threads(4)
+    close = sources.nifty_history()
+    p = sources.fit_garch(sources.log_returns(close))
+    cases = data.month_cases()
+    nifty = data.nifty_close()
+    nifty = nifty[nifty.index < data.TEST_START]
+    h20 = {c["date"]: sources.hist20(nifty, c["date"]) for c in cases}
+    s0 = np.array([h20[c["date"]] for c in cases])
+    n_train, n_test = 50_000, 10_000
+    months = sources.simulate_garch(p, cases, s0, n_train + n_test, seed=12)
+    losses = {name: getattr(net, f)(a) for name, f, a in RISKS}
+    qs = np.arange(0.5, 100, 0.5)
+    res, out, weights = {}, {}, {}
+    for kind in ("call", "put"):
+        ms = _split(months, kind)
+        hs = np.array([h20[c["date"]] for c in ms])
+        train = net.batch(ms[:n_train], hs[:n_train])
+        test = net.batch(ms[n_train:], hs[n_train:])
+        real = _split(cases, kind)
+        br = net.batch(real, np.array([h20[c["date"]] for c in real]))
+        rows = []
+        for name, _, _ in RISKS:
+            model = net.train(train, kind, loss=losses[name], cost=net.trade_cost_t)
+            weights[f"{name}|{kind}"] = net.export(model)
+            with torch.no_grad():
+                pt, paid = net.pnl(test, model, net.trade_cost_t)
+                pr, _ = net.pnl(br, model, net.trade_cost_t)
+                q = test["prem"] * torch.exp(test["r"] * test["T"])
+                x = (100 * pt / test["F"][:, 0]).double().numpy()
+                xr = (100 * pr / br["F"][:, 0]).double().numpy()
+                row = {"risk": name,
+                       "cross": {m: float(f(pt, test)) for m, f in losses.items()},
+                       "mean": float(x.mean()), "sd": float(x.std(ddof=1)),
+                       "es95": float(losses["expected shortfall 95%"](pt, test)),
+                       "es99": float(net.expected_shortfall(0.99)(pt, test)),
+                       "worst": float(x.min()),
+                       "cost": float((100 * paid / test["F"][:, 0]).mean()),
+                       "gap": _hedge_stats(test, model)["gap"],
+                       "extra": float(losses[name](pt, test)),
+                       "prem": float((100 * q / test["F"][:, 0]).mean()),
+                       "quantiles": np.round(np.percentile(x, qs), 4).tolist(),
+                       "real": {"mean": float(xr.mean()), "sd": float(xr.std(ddof=1)),
+                                "es95": float(losses["expected shortfall 95%"](pr, br)),
+                                "worst": float(xr.min())}}
+            rows.append(row)
+            r = row["real"]
+            res[f"{kind}, {name}"] = (
+                f"held-out A: mean {row['mean']:+.3f}%, spread {row['sd']:.3f}, "
+                f"ES95 {row['es95']:.3f}, ES99 {row['es99']:.3f}, worst {row['worst']:+.3f}, "
+                f"cost {row['cost']:.3f}, "
+                f"|net - delta| {row['gap']:.3f}, extra premium to be worth selling "
+                f"{row['extra']:+.3f} on {row['prem']:.3f} received "
+                f"({(row['prem'] + row['extra']) / row['prem']:.2f}x); "
+                f"real 2015-2020: mean {r['mean']:+.3f}, spread {r['sd']:.3f}, "
+                f"ES95 {r['es95']:.3f}, worst {r['worst']:+.3f}")
+        for m in losses:
+            vals = {row["risk"]: row["cross"][m] for row in rows}
+            best = min(vals, key=vals.get)
+            res[f"{kind}, held-out value of {m} (lower is better)"] = (
+                ", ".join(f"{k} {v:+.4f}" for k, v in vals.items()) + f"; lowest: {best}")
+        out[kind] = rows
+    _write("risk", {"rows": out, "q": qs.tolist(), "weights": weights})
+
+    # chart: the worst 10% of held-out months, by risk measure
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6))
+    tail = qs <= 10
+    for ax, kind in zip(axes, ("call", "put"), strict=True):
+        for i, row in enumerate(out[kind]):
+            ax.plot(qs[tail], np.array(row["quantiles"])[tail], color=plots.SERIES[i], lw=1.8,
+                    label=row["risk"])
+        ax.set_title("At-the-money call" if kind == "call" else "95% put", loc="left")
+        ax.set_xlabel("Share of months doing this badly or worse (%)")
+    axes[0].set_ylabel("Result after costs (% of NIFTY)")
+    axes[1].legend(loc="lower right", frameon=False)
+    fig.suptitle("Held-out source-A months: the worst 10%, by the risk the network was trained on",
+                 x=0.01, ha="left", fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "risk")
+    return res
+
+
+REPORTS["risk"] = report_risk

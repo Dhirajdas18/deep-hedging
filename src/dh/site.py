@@ -24,6 +24,8 @@ NOCOSTJS = (HERE / "nocost.js").read_text(encoding="utf-8")
 HEDGERJS = (HERE / "hedger.js").read_text(encoding="utf-8")
 COSTS = Template((HERE / "costs.html").read_text(encoding="utf-8"))
 COSTSJS = (HERE / "costs.js").read_text(encoding="utf-8")
+RISK = Template((HERE / "risk.html").read_text(encoding="utf-8"))
+RISKJS = (HERE / "risk.js").read_text(encoding="utf-8")
 DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
@@ -91,6 +93,28 @@ def costs_section() -> str:
     return COSTS.substitute(headline=headline, monthopts=opts, data=json.dumps(data), js=COSTSJS)
 
 
+def risk_section() -> str:
+    d = _load("risk")
+    if d is None:
+        return '<p class="note">The networks for each risk are being trained.</p>'
+    kname = {"call": "Call", "put": "Put"}
+    rows = "".join(
+        f'<tr><th scope="row"><span class="text">{kname[k]}, {r["risk"]}</span></th>'
+        f"<td>{r['mean']:+.3f}</td><td>{r['sd']:.3f}</td><td>{-r['es95']:+.3f}</td>"
+        f"<td>{r['worst']:+.3f}</td><td>{(r['prem'] + r['extra']) / r['prem']:.2f}×</td>"
+        f"<td>{r['real']['mean']:+.3f}</td><td>{r['real']['worst']:+.3f}</td></tr>"
+        for k in ("call", "put") for r in d["rows"][k])
+    ks = [(r["prem"] + r["extra"]) / r["prem"] for k in ("call", "put") for r in d["rows"][k]]
+    headline = (f"Under every risk tried, selling and hedging is worth it on simulated months at a "
+                f"premium between {min(ks):.2f}× and {max(ks):.2f}× the one actually received."
+                if max(ks) < 1 else
+                f"The premium at which selling and hedging is just worth it ranges from "
+                f"{min(ks):.2f}× to {max(ks):.2f}× the one actually received, by risk and option.")
+    data = {"rows": {k: [{"risk": r["risk"], "quantiles": r["quantiles"]} for r in v]
+                     for k, v in d["rows"].items()}, "q": d["q"]}
+    return RISK.substitute(headline=headline, rows=rows, data=json.dumps(data), js=RISKJS)
+
+
 def method_section() -> str:
     return """<ul class="plain">
 <li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
@@ -120,6 +144,12 @@ SECTIONS = [
         "Every futures trade now pays India’s charges; the network weighs cost against risk. "
         "Research only, not investment advice.",
         costs_section,
+    ),
+    (
+        "Which risk the hedge fights",
+        "The same network trained against five different measures of risk: what changes in the bad "
+        "months, and what premium makes selling worth it. Research only, not investment advice.",
+        risk_section,
     ),
     (
         "Method and caveats",
@@ -155,6 +185,8 @@ def build_html() -> str:
         accent2=s[1],
         green=s[2],
         violet=s[6],
+        yellow=s[3],
+        pink=s[4],
         muted=plots.MUTED,
         d_surface=dk[plots.SURFACE],
         d_text=dk[plots.TEXT],
@@ -164,6 +196,8 @@ def build_html() -> str:
         d_accent2=dk[s[1]],
         d_green=dk[s[2]],
         d_violet=dk[s[6]],
+        d_yellow=dk[s[3]],
+        d_pink=dk[s[4]],
         d_muted="#6b6a64",
         nav="\n".join(nav),
         sections="\n".join(parts),

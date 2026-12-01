@@ -119,3 +119,4 @@ def test_entropic_matches_mean_variance_for_a_normal_result():
     g = torch.Generator().manual_seed(2)
     p = 0.2 + 0.5 * torch.randn(400_000, generator=g, dtype=torch.float64)
     assert abs(float(net.entropic(2.0)(p, b) - net.mean_variance(2.0)(p, b))) < 5e-3
+

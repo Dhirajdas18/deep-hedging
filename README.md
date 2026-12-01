@@ -18,7 +18,7 @@ the textbook one.
 - [x] The training months: a fitted GARCH simulator and resampled history, checked against real months
 - [x] Deep hedging without costs: the network recovers the Black–Scholes delta
 - [x] With Indian costs: the network weighs trading cost against risk
-- [ ] Which risk the hedge fights: variance, expected shortfall or entropic risk
+- [x] Which risk the hedge fights: variance, expected shortfall or entropic risk
 - [ ] Choosing the training source and risk setting on 2015–2020
 - [ ] Once-only check on 2021–2026 against the delta band
 - [ ] Does a learned hedge make selling and hedging NIFTY options worth it
@@ -112,6 +112,39 @@ months, but the dhs/07 band widths were chosen on these same months (dhs/03), wh
   has a 90% range of −0.144% to +0.016% over resampled months.
 - **Futures costs are small.** The band book pays 0.039% (call) plus 0.027% (put) = 0.066% of NIFTY a
   month in futures costs on the real months, the most any hedge could save on them.
+
+### 4. The risk the network is trained on moves the hedge and the tail; under every risk tried, the premium received is too small
+
+<a href="docs/img/risk.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/risk.png"><img src="docs/img/risk.gif" alt="The worst 10% of held-out simulated months for networks trained on five risk measures: the expected-shortfall network has the highest curve around the worst 5%, the entropic networks the highest at the very worst months" width="720"></picture></a>
+
+Same months, costs and training as finding 3, but the network is trained against five measures of risk of
+the monthly result x (% of NIFTY, after futures costs): mean–variance (−mean + λ/2·variance, λ 1 and 4);
+expected shortfall 95% (the average loss in the worst 5% of months); and entropic risk
+((1/γ)·log of the average of e^(−γx), γ 1 and 4), which punishes the worst months hardest. Scored on the
+same 10,000 held-out source-A months, then, reported only, on the 71 real 2015–2020 months. All three
+measures shift by exactly c when c is added to every month, so the extra premium at which selling and
+hedging is just worth it equals the risk itself.
+
+- **Each network does best, or nearly, on its own measure.** The shortfall network has the lowest
+  worst-5% average: 2.36% of NIFTY for the call against 2.50–3.07% for the others, 1.88% for the put
+  against 2.13–2.75%. Each mean–variance network is a near-tie with the other λ on its own measure (call λ 1 scores 0.4245
+  against 0.4234 for λ 4; put λ 4 scores 0.9707 against 0.9669 for λ 1). One miss: on the call, the γ-4
+  entropic measure scores the γ-1 network 11.58 and the γ-4 network 12.08 (not investigated).
+- **The risk chosen moves the hedge away from the delta.** The average distance from the Black–76 delta
+  is 0.03–0.05 futures for mean–variance, 0.10–0.15 for shortfall and 0.12–0.28 for entropic.
+- **Each buys a different tail.** Shortfall cuts the worst-5% average but not the single worst month (put
+  −19.6% against −14.4% for mean–variance λ 1). Entropic cuts the single worst month (call −13.9% against
+  −16.9%; put −11.9% against −14.4%) but spreads the result wider (spread up to 1.16% call and 1.27% put,
+  against 0.85% and 0.70%).
+- **The premium received is too small under every risk.** The average result is close to zero (−0.059%
+  to +0.020%), so the premium only pays for the payoff and the costs. Any of these risks asks for more:
+  from +0.24% of NIFTY on 0.485% received (1.49× the premium; put, mean–variance λ 1) to +12.08% on
+  1.736% (7.96×; call, entropic γ 4). These figures rest on source A's tails (its worst month is −17%).
+- **On the real months, reported only, the shortfall network has the mildest tail.** Put: worst month
+  −2.37% against −3.82% to −4.37%, worst-4-month average 1.39% against 1.94–2.91%. Call: worst month −1.90%
+  against −2.23% to −4.65%. The entropic networks spread widest there (0.87–1.34%). Averages: call from
+  −0.132% (entropic γ 4) to +0.054% (mean–variance λ 4); put from −0.033% to +0.047%. Topic 5 chooses by
+  the rule fixed in advance.
 
 ## Quick start
 
