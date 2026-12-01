@@ -20,7 +20,7 @@ the textbook one.
 - [x] With Indian costs: the network weighs trading cost against risk
 - [x] Which risk the hedge fights: variance, expected shortfall or entropic risk
 - [x] Choosing the training source and risk setting on 2015–2020
-- [ ] Once-only check on 2021–2026 against the delta band
+- [x] Once-only check on 2021–2026 against the delta band
 - [ ] Does a learned hedge make selling and hedging NIFTY options worth it
 
 ## Findings
@@ -177,6 +177,25 @@ the smallest worst fall.
   these same months (dhs/03), which favours the band.
 - **The chosen networks' weights** are saved in `docs/data/choose.json`; topic 6 tests exactly these, once,
   on 2021–2026.
+
+### 6. Once-only check on 2021–2026: the learned hedge fails all three conditions and trails the delta band
+
+<a href="docs/img/check.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/check.png"><img src="docs/img/check.gif" alt="Running total of the call plus put book over the real 2021 to 2026 months: the delta band ends above the network" width="720"></picture></a>
+
+The networks chosen in finding 5 (source A, mean–variance λ 1) against the delta band (0.03 call, 0.01
+put), on the 70 real months from 2021-01 to 2026-10. Nothing was trained or chosen on these months. The
+rule was pushed before the run ([runs/check.json](runs/check.json)). It pins the networks by a hash, and
+the run marks the file so it can't run again. The learned hedge passes only if all three hold, with 2026
+rates: (1) it beats the band per month on average with a one-sided block-bootstrap p below 0.05; (2) its
+own book has t ≥ 2; (3) its worst fall is at most 2 years of its average profit.
+
+- **It fails all three.** The network book makes +0.118% of NIFTY a month against +0.163% for the band:
+  network minus band −0.045%, p 0.963 (1: no). Its t is 1.29 (2: no). Its worst fall is 2.957% against a
+  limit of 2.833% (3: no).
+- **With each trade's own date's tax** (lower before 2023 and 2024's rises; reported beside, not part of
+  the check): network +0.144%, band +0.193%, difference −0.049%, p 0.972. t is 1.57, and the worst fall
+  of 2.857% is within its limit of 3.451%. It still fails conditions 1 and 2.
+- **The band's own worst fall is smaller:** 2.466% against 2.957% at 2026 rates.
 
 ## Quick start
 

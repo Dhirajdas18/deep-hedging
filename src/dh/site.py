@@ -28,6 +28,8 @@ RISK = Template((HERE / "risk.html").read_text(encoding="utf-8"))
 RISKJS = (HERE / "risk.js").read_text(encoding="utf-8")
 CHOOSE = Template((HERE / "choose.html").read_text(encoding="utf-8"))
 CHOOSEJS = (HERE / "choose.js").read_text(encoding="utf-8")
+CHECK = Template((HERE / "check.html").read_text(encoding="utf-8"))
+CHECKJS = (HERE / "check.js").read_text(encoding="utf-8")
 DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
@@ -148,6 +150,30 @@ def choose_section() -> str:
                              js=CHOOSEJS)
 
 
+def check_section() -> str:
+    d = _load("check")
+    if d is None:
+        return '<p class="note">The once-only check has not run yet.</p>'
+    v = d["results"]["2026"]
+    yes = lambda ok: "yes" if ok else "no"  # noqa: E731
+    p = v["pass"]
+    rows = (f'<tr><th scope="row"><span class="text">Network minus band, a month</span></th>'
+            f"<td>above 0, p below 0.05</td><td>{v['diff_mean']:+.3f}%, p {v['p']:.3f}</td>"
+            f"<td>{yes(p['1 difference > 0, p < 0.05'])}</td></tr>"
+            f'<tr><th scope="row"><span class="text">Network book t</span></th>'
+            f"<td>2 or more</td><td>{v['t']:.2f}</td><td>{yes(p['2 t >= 2'])}</td></tr>"
+            f'<tr><th scope="row"><span class="text">Network book worst fall</span></th>'
+            f"<td>at most {v['limit']:.3f}% (2 years of profit)</td><td>{v['fall']:.3f}%</td>"
+            f"<td>{yes(p['3 fall <= 2 years of profit'])}</td></tr>")
+    headline = (f"{v['months']} unseen months ({d['dates'][0]} to {d['dates'][-1]}): the network "
+                f"book made {v['net_mean']:+.3f}% of NIFTY a month, the delta band "
+                f"{v['band_mean']:+.3f}%. "
+                + ("The learned hedge passes." if v["reopens"] else
+                   "The learned hedge fails the check."))
+    data = {"dates": d["dates"], "books": d["books"]}
+    return CHECK.substitute(headline=headline, rows=rows, data=json.dumps(data), js=CHECKJS)
+
+
 def method_section() -> str:
     return """<ul class="plain">
 <li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
@@ -189,6 +215,12 @@ SECTIONS = [
         "Ten candidate hedges (two training sources, five risks) scored on the real 2015–2020 "
         "months, and the one a rule fixed in advance chose. Research only, not investment advice.",
         choose_section,
+    ),
+    (
+        "Once-only check, 2021–2026",
+        "The chosen networks against the delta band on months nothing was trained or chosen on, "
+        "run once by a rule pushed first. Research only, not investment advice.",
+        check_section,
     ),
     (
         "Method and caveats",

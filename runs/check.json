@@ -1,9 +1,12 @@
 {
-  "status": "pending",
+  "status": "done",
   "fixed": "2026-12-01, before the first run of `dh report check`",
   "networks": "docs/data/choose.json weights (A, mean–variance λ 1), chosen on 2015-2020 by runs/choice-rule.md",
   "weights_sha256": "947ff687e82ac349d999d078a8edb4bfa6df05b4aaf0ce6af76b83b697604244",
-  "months": "month-ends from 2021-01 whose monthly expiry (20-45 days) settles on or before the last NIFTY close in the data",
+  "months": [
+    "2021-01",
+    "2026-10"
+  ],
   "book": "at-the-money call + 95% put sold each month-end, each hedged with NIFTY futures, after futures and option costs at 2026 rates, % of NIFTY, per month",
   "rival": "delta band, 0.03 futures for the call and 0.01 for the put (dhs/07)",
   "rule": [
@@ -12,5 +15,41 @@
     "3: network book worst fall (largest drop of the running sum from its previous high) <= 24 x its monthly mean"
   ],
   "verdict": "the learned hedge reopens the question only if all three hold; otherwise it stays closed, with the measured difference recorded",
-  "beside": "the same with each trade charged the STT of its own date (not part of the verdict)"
+  "beside": "the same with each trade charged the STT of its own date (not part of the verdict)",
+  "results": {
+    "2026": {
+      "months": 70,
+      "net_mean": 0.11805817728473081,
+      "band_mean": 0.16303785392725248,
+      "diff_mean": -0.04497967664252169,
+      "p": 0.9626,
+      "t": 1.2928741206446006,
+      "fall": 2.957367570360141,
+      "band_fall": 2.4663011536346247,
+      "limit": 2.8333962548335396,
+      "pass": {
+        "1 difference > 0, p < 0.05": false,
+        "2 t >= 2": false,
+        "3 fall <= 2 years of profit": false
+      },
+      "reopens": false
+    },
+    "dated": {
+      "months": 70,
+      "net_mean": 0.14378243845856647,
+      "band_mean": 0.19295987580042587,
+      "diff_mean": -0.04917743734185933,
+      "p": 0.9722,
+      "t": 1.5746331706957377,
+      "fall": 2.8568120584939964,
+      "band_fall": 2.3572197635117504,
+      "limit": 3.4507785230055954,
+      "pass": {
+        "1 difference > 0, p < 0.05": false,
+        "2 t >= 2": false,
+        "3 fall <= 2 years of profit": true
+      },
+      "reopens": false
+    }
+  }
 }
