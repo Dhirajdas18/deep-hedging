@@ -244,3 +244,121 @@ def _load_weights(model, w: dict) -> None:
 
 
 REPORTS["nocost"] = report_nocost
+
+
+LAMS = (0.5, 1.0, 2.0, 4.0, 8.0)
+BAND_HS = (0.0, 0.01, 0.02, 0.03, 0.05, 0.1)
+
+
+def _score(b: dict, hedger) -> dict:
+    """Result after futures costs (% of F0): mean, spread, expected shortfall 95% (mean of the worst
+    5%), mean cost, trades per month; and the per-month results."""
+    import torch
+
+    from dh import net
+
+    with torch.no_grad():
+        tr = []
+        p, paid = net.pnl(b, hedger, net.trade_cost_t, tr)
+        x = (100 * p / b["F"][:, 0]).double().numpy()
+        c = (100 * paid / b["F"][:, 0]).double().numpy()
+    worst = np.sort(x)[: max(1, int(0.05 * len(x)))]
+    return {"mean": float(x.mean()), "sd": float(x.std(ddof=1)), "es95": float(-worst.mean()),
+            "cost": float(c.mean()), "trades": float(tr[0].double().mean()), "_x": x}
+
+
+def report_costs(out_dir: Path) -> dict:
+    """With Indian futures costs (2026 rates). Networks trained on 50,000 source-A months per option
+    with a mean-variance loss (lambda 0.5 to 8) against daily delta hedging and delta bands
+    (0.01 to 0.1), scored on 10,000 held-out A months; then, reported only, on the 71 real
+    2015-2020 months, with the dhs/07 book (bands 0.03 call, 0.01 put) against the lambda-1
+    network book, paired by month. Needs DH_LAKE_DIR and DH_IV_DIR."""
+    import torch
+
+    from dh import costs, net, sources
+
+    torch.set_num_threads(4)
+    close = sources.nifty_history()
+    p = sources.fit_garch(sources.log_returns(close))
+    cases = data.month_cases()
+    nifty = data.nifty_close()
+    nifty = nifty[nifty.index < data.TEST_START]
+    h20 = {c["date"]: sources.hist20(nifty, c["date"]) for c in cases}
+    s0 = np.array([h20[c["date"]] for c in cases])
+    n_train, n_test = 50_000, 10_000
+    months = sources.simulate_garch(p, cases, s0, n_train + n_test, seed=12)
+    res, frontier, weights, real_x = {}, {}, {}, {}
+    for kind in ("call", "put"):
+        ms = _split(months, kind)
+        hs = np.array([h20[c["date"]] for c in ms])
+        train = net.batch(ms[:n_train], hs[:n_train])
+        test = net.batch(ms[n_train:], hs[n_train:])
+        real = _split(cases, kind)
+        br = net.batch(real, np.array([h20[c["date"]] for c in real]))
+        rows = []
+        for h in BAND_HS:
+            s, r = _score(test, net.band(h)), _score(br, net.band(h))
+            real_x[f"band {h}|{kind}"] = r.pop("_x")
+            s.pop("_x")
+            name = "delta daily" if h == 0 else f"band {h}"
+            rows.append({"hedge": name, "held_out": s, "real": r})
+        for lam in LAMS:
+            model = net.train(train, kind, loss=net.mean_variance(lam), cost=net.trade_cost_t)
+            weights[f"{lam}|{kind}"] = net.export(model)
+            s, r = _score(test, model), _score(br, model)
+            real_x[f"net {lam}|{kind}"] = r.pop("_x")
+            s.pop("_x")
+            rows.append({"hedge": f"network λ {lam}", "held_out": s, "real": r})
+        frontier[kind] = rows
+        for row in rows:
+            s, r = row["held_out"], row["real"]
+            res[f"{kind}, {row['hedge']}"] = (
+                f"held-out A: mean {s['mean']:+.3f}%, spread {s['sd']:.3f}, worst-5% avg "
+                f"{-s['es95']:+.3f}, cost {s['cost']:.3f}, trades {s['trades']:.1f}; "
+                f"real 2015-2020: mean {r['mean']:+.3f}, spread {r['sd']:.3f}, "
+                f"cost {r['cost']:.3f}, trades {r['trades']:.1f}")
+
+    # real months, the dhs/07 book (bands) against the lambda-1 network book, paired by month
+    opt = []
+    for c in cases:
+        prem = float(bs.black76(c["F"][0], c["K"], c["T"], data.R, c["vol"], c["kind"]))
+        opt.append(100 * costs.option_cost(-1.0, prem) * np.exp(data.R * c["T"]) / c["F"][0])
+    opt = np.array(opt)
+    band_book = real_x[f"band {costs.BANDS['call']}|call"] - opt[0::2] + \
+        real_x[f"band {costs.BANDS['put']}|put"] - opt[1::2]
+    net_book = real_x["net 1.0|call"] - opt[0::2] + real_x["net 1.0|put"] - opt[1::2]
+    d = net_book - band_book
+    rng = np.random.default_rng(4)
+    means = d[rng.integers(len(d), size=(5000, len(d)))].mean(axis=1)
+    lo, hi = np.percentile(means, [5, 95])
+    res["real 2015-2020 book (call + put, after futures and option costs), % of NIFTY a month"] = (
+        f"band book mean {band_book.mean():+.3f} (spread {band_book.std(ddof=1):.3f}); network "
+        f"(λ 1) {net_book.mean():+.3f} ({net_book.std(ddof=1):.3f}); network minus band "
+        f"{d.mean():+.3f}, 90% range over resampled months {lo:+.3f} to {hi:+.3f}")
+    _write("costs", {"frontier": frontier, "weights": weights,
+                     "book": {"band": band_book.tolist(), "net": net_book.tolist(),
+                              "diff_lo": float(lo), "diff_hi": float(hi)}})
+
+    # chart: mean against spread on held-out A months, bands vs networks
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6))
+    for ax, kind in zip(axes, ("call", "put"), strict=True):
+        rows = frontier[kind]
+        for pick, col, lab in ((lambda r: not r["hedge"].startswith("network"), plots.MUTED,
+                                "delta band (0 to 0.1)"),
+                               (lambda r: r["hedge"].startswith("network"), plots.SERIES[0],
+                                "network (λ 0.5 to 8)")):
+            sel = [r for r in rows if pick(r)]
+            ax.plot([r["held_out"]["sd"] for r in sel], [r["held_out"]["mean"] for r in sel],
+                    "o-", color=col, lw=1.6, ms=7, label=lab)
+        ax.set_title("At-the-money call" if kind == "call" else "95% put", loc="left")
+        ax.set_xlabel("Spread of the result (% of NIFTY)")
+    axes[0].set_ylabel("Average result after costs (% of NIFTY)")
+    axes[0].legend(loc="lower right", frameon=False)
+    fig.suptitle("Held-out source-A months: up and to the left is better", x=0.01, ha="left",
+                 fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "costs")
+    return res
+
+
+REPORTS["costs"] = report_costs

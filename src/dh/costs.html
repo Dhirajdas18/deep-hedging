@@ -1,0 +1,13 @@
+<p class="note">How to read it: each dot is one way of hedging, scored after India’s futures costs. Across is
+how widely the monthly result spreads (less is safer), up is the average result (% of NIFTY). Up and to
+the left is better. Grey dots are delta bands, from hedging every day to waiting until the delta has
+moved 0.1; blue dots are networks trained with more weight on cost (λ 0.5) or on risk (λ 8). Switch
+between held-out simulated months and the real 2015–2020 months.</p>
+<p class="note"><strong>$headline</strong></p>
+<div class="calc"><div class="calc-controls">
+<label>Option <select id="co-kind"><option value="call">At-the-money call</option><option value="put">95% put</option></select></label>
+<label>Months <select id="co-set"><option value="held_out">Held-out simulated (source A)</option><option value="real">Real 2015–2020</option></select></label>
+</div></div>
+<div id="c-costs" class="sim-chart" role="img" aria-label="Average result against its spread for delta bands and networks"></div>
+<script id="dh-costs" type="application/json">$data</script>
+<script>$js</script>

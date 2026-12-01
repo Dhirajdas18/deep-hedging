@@ -22,6 +22,8 @@ MONTHSJS = (HERE / "months.js").read_text(encoding="utf-8")
 NOCOST = Template((HERE / "nocost.html").read_text(encoding="utf-8"))
 NOCOSTJS = (HERE / "nocost.js").read_text(encoding="utf-8")
 HEDGERJS = (HERE / "hedger.js").read_text(encoding="utf-8")
+COSTS = Template((HERE / "costs.html").read_text(encoding="utf-8"))
+COSTSJS = (HERE / "costs.js").read_text(encoding="utf-8")
 DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
@@ -75,6 +77,18 @@ def nocost_section() -> str:
                              data=json.dumps({"weights": d["weights"]}))
 
 
+def costs_section() -> str:
+    d = _load("costs")
+    if d is None:
+        return '<p class="note">The networks with costs are being trained.</p>'
+    b = d["book"]
+    band, net = sum(b["band"]) / len(b["band"]), sum(b["net"]) / len(b["net"])
+    headline = (f"Real 2015–2020 months, call plus put after all costs: the delta-band book made "
+                f"{band:+.3f}% of NIFTY a month, the network book (λ 1) {net:+.3f}% (difference "
+                f"{net - band:+.3f}%, 90% range {b['diff_lo']:+.3f}% to {b['diff_hi']:+.3f}%).")
+    return COSTS.substitute(headline=headline, data=json.dumps(d["frontier"]), js=COSTSJS)
+
+
 def method_section() -> str:
     return """<ul class="plain">
 <li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
@@ -98,6 +112,12 @@ SECTIONS = [
         "A network learns how many futures to hold against a sold option, with no trading costs. "
         "Research only, not investment advice.",
         nocost_section,
+    ),
+    (
+        "With Indian costs",
+        "Every futures trade now pays India’s charges; the network weighs cost against risk. "
+        "Research only, not investment advice.",
+        costs_section,
     ),
     (
         "Method and caveats",
