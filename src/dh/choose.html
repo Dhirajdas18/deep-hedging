@@ -1,0 +1,16 @@
+<p class="note">How to read it: the running total of the call-plus-put book on the 71 real 2015–2020 months,
+after all costs, % of NIFTY. The orange line hedges with the delta band; the blue line is the candidate you
+pick (it starts on the one the fixed rule chose). The rule, pushed before the run: keep candidates that
+make money and whose worst fall is at most two years of their average profit, then take the highest
+average.</p>
+<p class="note"><strong>$headline</strong></p>
+<div class="calc"><div class="calc-controls">
+<label>Candidate <select id="ch-pick">$opts</select></label>
+</div></div>
+<div id="c-choose" class="sim-chart" role="img" aria-label="Running total of the book for a chosen hedge and the delta band over 2015 to 2020"></div>
+<div class="table-scroll"><table class="data compact">
+<caption>Real 2015–2020 months, call plus put after futures and option costs, % of NIFTY. Fall = the largest drop of the running total from its previous high; limit = 2 years of the average profit.</caption>
+<thead><tr><th scope="col"><span class="text">Source, risk</span></th><th scope="col">Average a month</th><th scope="col">Spread</th><th scope="col">Worst month</th><th scope="col">Fall</th><th scope="col">Limit</th><th scope="col">Passes</th></tr></thead>
+<tbody>$rows</tbody></table></div>
+<script id="dh-choose" type="application/json">$data</script>
+<script>$js</script>

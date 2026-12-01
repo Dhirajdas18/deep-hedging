@@ -19,7 +19,7 @@ the textbook one.
 - [x] Deep hedging without costs: the network recovers the Black–Scholes delta
 - [x] With Indian costs: the network weighs trading cost against risk
 - [x] Which risk the hedge fights: variance, expected shortfall or entropic risk
-- [ ] Choosing the training source and risk setting on 2015–2020
+- [x] Choosing the training source and risk setting on 2015–2020
 - [ ] Once-only check on 2021–2026 against the delta band
 - [ ] Does a learned hedge make selling and hedging NIFTY options worth it
 
@@ -150,6 +150,31 @@ hedging is just worth it equals the risk itself.
   mean–variance λ 4). The entropic networks spread widest there (0.87–1.34%). Averages: call from
   −0.132% (entropic γ 4) to +0.054% (mean–variance λ 4); put from −0.033% to +0.047%. Topic 5 chooses by
   the rule fixed in advance.
+
+### 5. No learned hedge passes the rule on 2015–2020; the fallback picks source A with mean–variance λ 1, which still trails the delta band
+
+<a href="docs/img/choose.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/choose.png"><img src="docs/img/choose.gif" alt="Running total of the call plus put book over the 71 real 2015 to 2020 months: the delta band ends highest, the chosen network below it, and the other nine candidates spread below, several ending under zero" width="720"></picture></a>
+
+Ten candidates: two training sources (A, the fitted GARCH; B, 5-day blocks of 2007–2014 returns) times
+the five risks of finding 4. Each is scored only on the 71 real 2015–2020 months, as the call-plus-put
+book after futures and option costs. The rule was pushed before the run ([runs/choice-rule.md](runs/choice-rule.md)):
+keep candidates whose average month is above zero and whose worst fall (largest drop of the running
+total) is at most 2 years of their own average profit, take the highest average; if none qualify, take
+the smallest worst fall.
+
+- **No candidate qualifies.** The best averages are +0.072% (A, mean–variance λ 4) and +0.054% of NIFTY a
+  month (A, mean–variance λ 1). Their worst falls, 8.53% for both, are far above their limits of 1.72%
+  and 1.28%. Five candidates lose money on average.
+- **So the rule takes the smallest worst fall: A, mean–variance λ 1** (8.525% against 8.532% for λ 4, a
+  near-tie). Its average is +0.054% a month with t 0.40, and its worst month is −6.50%.
+- **Source A beats source B on every risk.** B's averages are −0.174% to +0.011%, with falls of 10.5% to
+  18.6%. This matches finding 1: B's months are far too wild.
+- **The delta band is better, reported beside.** +0.113% a month (t 0.99), worst month −4.10%, worst fall
+  6.53%. It would not pass the rule either (limit 2.71%). The chosen hedge minus the band is −0.060% a
+  month, with a 90% range of −0.144% to +0.017% over resampled months. The band widths were chosen on
+  these same months (dhs/03), which favours the band.
+- **The chosen networks' weights** are saved in `docs/data/choose.json`; topic 6 tests exactly these, once,
+  on 2021–2026.
 
 ## Quick start
 

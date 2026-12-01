@@ -26,6 +26,8 @@ COSTS = Template((HERE / "costs.html").read_text(encoding="utf-8"))
 COSTSJS = (HERE / "costs.js").read_text(encoding="utf-8")
 RISK = Template((HERE / "risk.html").read_text(encoding="utf-8"))
 RISKJS = (HERE / "risk.js").read_text(encoding="utf-8")
+CHOOSE = Template((HERE / "choose.html").read_text(encoding="utf-8"))
+CHOOSEJS = (HERE / "choose.js").read_text(encoding="utf-8")
 DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
@@ -115,6 +117,34 @@ def risk_section() -> str:
     return RISK.substitute(headline=headline, rows=rows, data=json.dumps(data), js=RISKJS)
 
 
+def choose_section() -> str:
+    d = _load("choose")
+    if d is None:
+        return '<p class="note">The candidates are being trained.</p>'
+    rows = "".join(
+        f'<tr><th scope="row"><span class="text">{r["name"]}</span></th>'
+        f"<td>{r['mean']:+.3f}</td><td>{r['sd']:.3f}</td><td>{r['worst']:+.3f}</td>"
+        f"<td>{r['fall']:.3f}</td><td>{max(0.0, 24 * r['mean']):.3f}</td>"
+        f"<td>{'yes' if r['mean'] > 0 and r['fall'] <= 24 * r['mean'] else 'no'}</td></tr>"
+        for r in d["rows"])
+    b = d["band_stats"]
+    rows += (f'<tr><th scope="row"><span class="text">Delta band (beside)</span></th>'
+             f"<td>{b['mean']:+.3f}</td><td>{b['sd']:.3f}</td><td>{b['worst']:+.3f}</td>"
+             f"<td>{b['fall']:.3f}</td><td>{max(0.0, 24 * b['mean']):.3f}</td><td>—</td></tr>")
+    pick = next(r for r in d["rows"] if r["name"] == d["chosen"])
+    i = d["rows"].index(pick)
+    opts = "".join(f'<option value="{j}"{" selected" if j == i else ""}>{r["name"]}</option>'
+                   for j, r in enumerate(d["rows"]))
+    headline = (f"The rule chose {d['chosen']}: {pick['mean']:+.3f}% of NIFTY a month against "
+                f"{b['mean']:+.3f}% for the delta band (difference "
+                f"{pick['mean'] - b['mean']:+.3f}%, "
+                f"90% range {d['diff_lo']:+.3f}% to {d['diff_hi']:+.3f}%).")
+    data = {"rows": [{"name": r["name"], "book": r["book"]} for r in d["rows"]],
+            "band": d["band"], "dates": d["dates"]}
+    return CHOOSE.substitute(headline=headline, opts=opts, rows=rows, data=json.dumps(data),
+                             js=CHOOSEJS)
+
+
 def method_section() -> str:
     return """<ul class="plain">
 <li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
@@ -150,6 +180,12 @@ SECTIONS = [
         "The same network trained against five different measures of risk: what changes in the bad "
         "months, and what premium makes selling worth it. Research only, not investment advice.",
         risk_section,
+    ),
+    (
+        "Choosing the training source",
+        "Ten candidate hedges (two training sources, five risks) scored on the real 2015–2020 "
+        "months, and the one a rule fixed in advance chose. Research only, not investment advice.",
+        choose_section,
     ),
     (
         "Method and caveats",
