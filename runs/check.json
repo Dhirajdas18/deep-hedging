@@ -1,0 +1,16 @@
+{
+  "status": "pending",
+  "fixed": "2026-12-01, before the first run of `dh report check`",
+  "networks": "docs/data/choose.json weights (A, mean–variance λ 1), chosen on 2015-2020 by runs/choice-rule.md",
+  "weights_sha256": "947ff687e82ac349d999d078a8edb4bfa6df05b4aaf0ce6af76b83b697604244",
+  "months": "month-ends from 2021-01 whose monthly expiry (20-45 days) settles on or before the last NIFTY close in the data",
+  "book": "at-the-money call + 95% put sold each month-end, each hedged with NIFTY futures, after futures and option costs at 2026 rates, % of NIFTY, per month",
+  "rival": "delta band, 0.03 futures for the call and 0.01 for the put (dhs/07)",
+  "rule": [
+    "1: network book minus band book per month: mean > 0 and one-sided moving-block bootstrap p < 0.05 (3-month blocks, 10,000 draws, seed 20261201)",
+    "2: network book t >= 2 (mean / sd x sqrt(months))",
+    "3: network book worst fall (largest drop of the running sum from its previous high) <= 24 x its monthly mean"
+  ],
+  "verdict": "the learned hedge reopens the question only if all three hold; otherwise it stays closed, with the measured difference recorded",
+  "beside": "the same with each trade charged the STT of its own date (not part of the verdict)"
+}

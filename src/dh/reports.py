@@ -593,3 +593,98 @@ def report_choose(out_dir: Path) -> dict:
 
 
 REPORTS["choose"] = report_choose
+
+
+def report_check(out_dir: Path) -> dict:
+    """The once-only check on 2021-2026 (rule in runs/check.json, pushed before the run): the
+    networks chosen in dh/05 against the delta band, the call + put book per month after futures
+    and option costs at 2026 rates, paired by month. The same with each trade's own date's STT is
+    reported beside. Refuses to run unless runs/check.json is pending with the pinned networks.
+    Needs DH_LAKE_DIR and DH_IV_DIR."""
+    import pandas as pd
+    import torch
+
+    from dh import check, costs, months, net, sources
+
+    torch.set_num_threads(4)
+    chosen = json.loads((DOCS / "choose.json").read_text(encoding="utf-8"))
+    rule = check.claim(check.CHECK, chosen["weights"])
+    cases = data.test_cases(rule)
+    nifty = data.nifty_close()
+    nets = {k: check.load_net(k, chosen["weights"][k]) for k in ("call", "put")}
+    books = {}
+    for dated in (False, True):
+        x = {"net": 0.0, "band": 0.0}
+        for k in ("call", "put"):
+            cs = _split(cases, k)
+            b = net.batch(cs, np.array([sources.hist20(nifty, c["date"]) for c in cs]))
+            if dated:
+                sell = np.full(tuple(b["F"].shape), costs.RATE_SELL)
+                for i, c in enumerate(cs):
+                    days = c["date"] + pd.to_timedelta(np.round(c["t"] * 365), unit="D")
+                    sell[i, : len(days)] = [costs.RATE_SELL - costs.STT + costs.fut_stt(d)
+                                            for d in days]
+                cost = net.dated_cost(torch.as_tensor(sell, dtype=b["F"].dtype))
+            else:
+                cost = net.trade_cost_t
+            opt = np.array([100 * costs.option_cost(
+                -1.0, float(bs.black76(c["F"][0], c["K"], c["T"], data.R, c["vol"], k)),
+                costs.opt_stt(c["date"]) if dated else costs.OPT_STT)
+                * np.exp(data.R * c["T"]) / c["F"][0] for c in cs])
+            for name, hedge in (("net", nets[k]), ("band", net.band(costs.BANDS[k]))):
+                with torch.no_grad():
+                    p, _ = net.pnl(b, hedge, cost)
+                x[name] = x[name] + (100 * p / b["F"][:, 0]).double().numpy() - opt
+        books["dated" if dated else "2026"] = x
+
+    def verdict(x: dict) -> dict:
+        n, d = x["net"], x["net"] - x["band"]
+        out = {"months": len(n), "net_mean": float(n.mean()), "band_mean": float(x["band"].mean()),
+               "diff_mean": float(d.mean()), "p": check.block_p(d),
+               "t": float(n.mean() / n.std(ddof=1) * np.sqrt(len(n))),
+               "fall": months.worst_fall(n), "band_fall": months.worst_fall(x["band"]),
+               "limit": float(24 * n.mean())}
+        out["pass"] = {"1 difference > 0, p < 0.05": out["diff_mean"] > 0 and out["p"] < 0.05,
+                       "2 t >= 2": out["t"] >= 2,
+                       "3 fall <= 2 years of profit": out["fall"] <= out["limit"]}
+        out["reopens"] = all(out["pass"].values())
+        return out
+
+    res, results = {}, {}
+    for key, x in books.items():
+        v = verdict(x)
+        results[key] = v
+        tag = "2026 rates (the check)" if key == "2026" else "each trade's own date's STT (beside)"
+        res[tag] = (
+            f"{v['months']} months; network book {v['net_mean']:+.3f}% a month (t {v['t']:.2f}, "
+            f"worst fall {v['fall']:.3f}, limit {v['limit']:.3f}); "
+            f"band book {v['band_mean']:+.3f}% (worst fall {v['band_fall']:.3f}); "
+            f"network minus band {v['diff_mean']:+.3f}, one-sided block p {v['p']:.3f}; conditions "
+            + ", ".join(f"{k}: {'yes' if ok else 'no'}" for k, ok in v["pass"].items())
+            + f"; the learned hedge passes: {'yes' if v['reopens'] else 'no'}")
+    dates = [f"{c['date']:%Y-%m}" for c in _split(cases, "call")]
+    res["months"] = f"{dates[0]} to {dates[-1]}"
+    rule.update({"status": "done", "results": results, "months": [dates[0], dates[-1]]})
+    check._save(check.CHECK, rule)
+    _write("check", {"dates": dates, "results": results,
+                     "books": {k: {n: v.tolist() for n, v in x.items()} for k, x in books.items()}})
+
+    # chart: running totals on the test months, 2026 rates
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    t = np.arange(1, len(dates) + 1)
+    x = books["2026"]
+    ax.plot(t, np.cumsum(x["band"]), color=plots.SERIES[1], lw=2, label="Delta band (dhs/07)")
+    ax.plot(t, np.cumsum(x["net"]), color=plots.SERIES[0], lw=2.2,
+            label="Network (A, mean–variance λ 1)")
+    ax.axhline(0, color=plots.GRID, lw=1)
+    ax.set_xlabel(f"Months since {dates[0]}")
+    ax.set_ylabel("Running sum, % of NIFTY")
+    ax.legend(loc="upper left", frameon=False)
+    ax.set_title("Once-only check, real 2021–2026 months, call + put after all costs (2026 rates)",
+                 loc="left", fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "check")
+    return res
+
+
+REPORTS["check"] = report_check

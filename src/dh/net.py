@@ -92,7 +92,7 @@ def pnl(b: dict, hedge, cost=None, trades: list | None = None) -> tuple[torch.Te
         new = live * new + (1 - live) * held
         n_trades = n_trades + (new != held).to(F.dtype)
         if cost is not None:
-            paid = paid + cost(new - held, F[:, k]) * torch.exp(r * (T - t[:, k]))
+            paid = paid + cost(new - held, F[:, k], k) * torch.exp(r * (T - t[:, k]))
         held = new
         gain = gain + held * (F[:, k + 1] - F[:, k]) * torch.exp(r * (T - t[:, k + 1]))
     if trades is not None:
@@ -108,12 +108,21 @@ def bs_delta(b: dict, k: int, held) -> torch.Tensor:
     return torch.as_tensor(d, dtype=b["F"].dtype)
 
 
-def trade_cost_t(units: torch.Tensor, F: torch.Tensor) -> torch.Tensor:
+def trade_cost_t(units: torch.Tensor, F: torch.Tensor, k: int | None = None) -> torch.Tensor:
     """`costs.trade_cost` on tensors: proportional charges by side plus the order fee when
-    anything trades (the fee has no gradient)."""
+    anything trades (the fee has no gradient). k (the close) is unused: 2026 rates throughout."""
     rate = torch.where(units > 0, torch.full_like(F, costs.RATE_BUY),
                        torch.full_like(F, costs.RATE_SELL))
     return units.abs() * F * rate + costs.ORDER * (units != 0).to(F.dtype)
+
+
+def dated_cost(sell: torch.Tensor):
+    """`trade_cost_t` with the sell rate of each month and close taken from `sell` (n x closes),
+    for charging each trade its own date's STT."""
+    def cost(units: torch.Tensor, F: torch.Tensor, k: int) -> torch.Tensor:
+        rate = torch.where(units > 0, torch.full_like(F, costs.RATE_BUY), sell[:, k])
+        return units.abs() * F * rate + costs.ORDER * (units != 0).to(F.dtype)
+    return cost
 
 
 def band(h: float):

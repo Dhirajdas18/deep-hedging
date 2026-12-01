@@ -22,6 +22,27 @@ RATE_SELL = NSE * (1 + GST) + SEBI * (1 + GST) + STT
 ORDER = BROKER * (1 + GST) / UNITS  # Rs per unit of NIFTY per order
 OPT_NSE, OPT_SEBI, OPT_STAMP, OPT_STT, HALF_SPREAD = 0.0003553, 0.000001, 0.00003, 0.0015, 0.5
 BANDS = {"call": 0.03, "put": 0.01}  # chosen on 2015-2020 in dhs/03
+# STT on sales by date, for the dated-rate figures beside the check (before each date: that rate;
+# from 2026-04-01: STT and OPT_STT). Finance Act 2023 (Apr 2023), Budget 2024 (1 Oct 2024).
+FUT_STT_DATES = (("2023-04-01", 0.0001), ("2024-10-01", 0.000125), ("2026-04-01", 0.0002))
+OPT_STT_DATES = (("2023-04-01", 0.0005), ("2024-10-01", 0.000625), ("2026-04-01", 0.001))
+
+
+def _dated(d, schedule, now: float) -> float:
+    for until, rate in schedule:
+        if d < np.datetime64(until):
+            return rate
+    return now
+
+
+def fut_stt(d) -> float:
+    """Futures STT on sales in force on day d."""
+    return _dated(np.datetime64(d), FUT_STT_DATES, STT)
+
+
+def opt_stt(d) -> float:
+    """Options STT on the premium of sales in force on day d."""
+    return _dated(np.datetime64(d), OPT_STT_DATES, OPT_STT)
 
 
 def trade_cost(units, F):
@@ -32,12 +53,12 @@ def trade_cost(units, F):
     return abs(units) * F * rate + ORDER
 
 
-def option_cost(units, premium):
+def option_cost(units, premium, stt: float = OPT_STT):
     """Cost (Rs per unit of NIFTY in the book) of buying (units > 0) or selling options."""
     if units == 0:
         return 0.0
     v = abs(units) * premium
-    side = OPT_STAMP if units > 0 else OPT_STT
+    side = OPT_STAMP if units > 0 else stt
     return (v * (side + (OPT_NSE + OPT_SEBI) * (1 + GST)) + BROKER * (1 + GST) / UNITS
             + abs(units) * HALF_SPREAD)
 

@@ -91,16 +91,31 @@ def month_cases(zone: str = "validation", strikes=(("call", 1.0), ("put", 0.95))
     svi, nifty = load()
     svi = svi[svi["date"] < TEST_START]
     nifty = nifty[nifty.index < TEST_START]
+    dates = [d0 for d0 in month_ends(svi) if in_zone(d0, zone)]
+    return _cases(svi, nifty, dates, strikes, TEST_START)
+
+
+def test_cases(guard, strikes=(("call", 1.0), ("put", 0.95))) -> list[dict]:
+    """The 2021-onward months, for the once-only check only: `guard` must be the rule returned by
+    `check.claim` (status "running"). A month counts only if it settles on or before the last
+    NIFTY close in the data."""
+    if not isinstance(guard, dict) or guard.get("status") != "running":
+        raise ValueError("the test months are scored only by the once-only check")
+    svi, nifty = load()
+    dates = [d0 for d0 in month_ends(svi) if d0 >= TEST_START]
+    return _cases(svi, nifty, dates, strikes, nifty.index[-1] + pd.Timedelta(days=1))
+
+
+def _cases(svi, nifty, dates, strikes, end) -> list[dict]:
+    """Options sold at each date in `dates` whose expiry is before `end`."""
     out = []
-    for d0 in month_ends(svi):
-        if not in_zone(d0, zone):
-            continue
+    for d0 in dates:
         g = svi[(svi["date"] == d0) & svi["monthly"] & svi["days"].between(20, 45)]
         if g.empty:
             continue
         s0 = g.sort_values("days").iloc[0]
         exp = s0["expiry"]
-        if exp >= TEST_START:  # settles in the test zone
+        if exp >= end:  # settles outside the zone (or beyond the data)
             continue
         fp = forward_path(svi[(svi["expiry"] == exp) & (svi["date"] >= d0)], nifty, d0, exp)
         if fp is None:
