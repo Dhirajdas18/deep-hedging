@@ -21,7 +21,7 @@ RATE_BUY = NSE * (1 + GST) + SEBI * (1 + GST) + STAMP
 RATE_SELL = NSE * (1 + GST) + SEBI * (1 + GST) + STT
 ORDER = BROKER * (1 + GST) / UNITS  # Rs per unit of NIFTY per order
 OPT_NSE, OPT_SEBI, OPT_STAMP, OPT_STT, HALF_SPREAD = 0.0003553, 0.000001, 0.00003, 0.0015, 0.5
-BANDS = {"call": 0.03, "put": 0.01}  # chosen on 2015-2020 in dhs/03
+BANDS = {"call": 0.03, "put": 0.01}  # chosen on 2015-2020 in delta-hedging-simulator's finding 3
 # STT on sales by date, for the dated-rate figures beside the check (before each date: that rate;
 # from 2026-04-01: STT and OPT_STT). Finance Act 2023 (Apr 2023), Budget 2024 (1 Oct 2024).
 FUT_STT_DATES = (("2023-04-01", 0.0001), ("2024-10-01", 0.000125), ("2026-04-01", 0.0002))

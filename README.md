@@ -50,7 +50,7 @@ simulated months (a month's call and put share one path, in the real data and in
 - **The delta-band book makes money in A's months and loses in B's.** Median month (call plus
   put) after costs: real +0.26% of NIFTY, A +0.05 to +0.32%, B −1.35 to −0.68%. A network trained on B learns in a world
   where selling options loses.
-- **The fitted model has volatility that lasts and reacts to falls.** Falls add 0.141 to the next day's
+- **The fitted model has volatility that lasts and reacts to falls.** Falls add 0.141 more to the next day's
   variance weight against 0.011 for rises; persistence 0.992 (shocks are falls on 49.3% of days); long-run volatility 28.0% a year (the
   2007–2014 average, pulled up by 2008).
 - **Real tails sit inside A's wide range.** Excess kurtosis of all real days is 25.1 (March 2020); A's
@@ -66,7 +66,11 @@ volatility the option was sold at, NIFTY's trailing 20-day volatility and the he
 answers with the number of futures to hold (0 to 1 for the call, −1 to 0 for the put). Without costs
 the hedge already held tells it nothing, so that input is switched off here. It is trained by
 making the hedged result of 50,000 months as steady as possible (smallest variance), here with no
-trading costs, and scored on 10,000 months it never saw. One network per option. First the sanity
+trading costs, and scored on 10,000 months it never saw. One network per option: 5 inputs, two layers
+of 32 (SiLU), trained with Adam, step size 3e−3 decaying on a cosine, 100 passes in batches of 1,024.
+These settings replaced a first run (step 1e−3, batch 4,096, 60 passes) that failed the sanity check
+below; that run had also printed its real 2015–2020 results, and the change was tuned on Black–Scholes
+calls only. First the sanity
 check: on Black–Scholes months (each option's futures moving at the constant volatility it was sold
 at) the best answer is the Black–76 delta. Then source A's months, and the 71 real 2015–2020 months, where the 90% range comes
 from resampling the months (both hedges on the same months).
@@ -92,22 +96,22 @@ SEBI fees, GST and ₹20 an order on a 10-lot book). With costs, the network mus
 against risk, so it is trained to maximise the average result minus λ/2 times its variance (λ from 0.5,
 mostly cost-saving, to 8, mostly risk-cutting), with the hedge it already holds as an input. Its rivals:
 hedging to the Black–76 delta every day, or only when the delta has moved more than a band (0.01 to 0.1
-futures; the dhs/07 book uses 0.03 for the call and 0.01 for the put). Everything is scored on 10,000
+futures; the book of [delta-hedging-simulator](https://github.com/Dhirajdas18/delta-hedging-simulator)'s finding 7 uses 0.03 for the call and 0.01 for the put). Everything is scored on 10,000
 held-out source-A months, then on the 71 real 2015–2020 months. Nothing here is chosen on the real
-months, but the dhs/07 band widths were chosen on these same months (dhs/03), which favours the bands.
+months, but those band widths were chosen on these same months (delta-hedging-simulator's finding 3), which favours the bands.
 
 - **On simulated months the networks are steadier than every band.** Call spreads 0.852–0.870% of NIFTY
   against 0.894–0.904% for the bands; put 0.697–0.699% against 0.751–0.774%. The worst 5% of call months
   average −2.51% against −2.68 to −2.70%.
 - **The averages don't always beat the bands.** Call: networks −0.060 to −0.051% against −0.070 to −0.056%
   for the bands (band 0.1 beats λ 2, 4 and 8). Put: networks +0.001 to +0.006% against +0.001 to +0.015%;
-  bands of 0.02 and wider all average more than every network.
+  bands of 0.03 and wider all average more than every network.
 - **A network trained without costs is nearly as steady.** Trained only to cut variance and then charged
   the same costs, it has a spread of 0.853% (call) and 0.695% (put) on the same held-out months. Training
   with costs mostly buys a little average: call −0.051% at λ 0.5 against −0.062% without. The network
   still trades every day (18.9 times a month), in smaller steps.
 - **On the real months the networks are worse.** Call spreads 0.578–0.617% against 0.516–0.537% for the
-  bands; put 0.637–0.681% against 0.565–0.601%. Call plus put, after futures and option costs, the dhs/07
+  bands; put 0.637–0.681% against 0.565–0.601%. Call plus put, after futures and option costs, the
   band book makes +0.113% of NIFTY a month and the λ-1 network book +0.054%; the difference, −0.060%,
   has a 90% range of −0.144% to +0.016% over resampled months.
 - **Futures costs are small.** The band book pays 0.039% (call) plus 0.027% (put) = 0.066% of NIFTY a
@@ -128,15 +132,16 @@ hedging is just worth it equals the risk itself.
 - **Each network does best, or nearly, on its own measure.** The shortfall network has the lowest
   worst-5% average: 2.36% of NIFTY for the call against 2.50–3.07% for the others, 1.88% for the put
   against 2.12–2.75%. Each mean–variance network is a near-tie with the other λ on its own measure (call λ 1 scores 0.4245
-  against 0.4234 for λ 4; put λ 4 scores 0.9707 against 0.9669 for λ 1). Two misses, both entropic: on
-  the call, the γ-4 measure scores the γ-1 network 11.58 and the γ-4 network 12.08; on the put, the γ-1
-  measure scores the γ-4 network 3.40 and the γ-1 network 3.79 (not investigated).
+  against 0.4234 for λ 4; put λ 4 scores 0.9707 against 0.9669 for λ 1). So two of the four misses are
+  these near-ties. The other two are entropic: on the call, the γ-4 measure scores the γ-1 network 11.58
+  and the γ-4 network 12.08; on the put, the γ-1 measure scores the γ-4 network 3.40 and the γ-1 network
+  3.79 (not investigated).
 - **The risk chosen moves the hedge away from the delta.** The average distance from the Black–76 delta
   is 0.03–0.05 futures for mean–variance, 0.10–0.15 for shortfall and 0.12–0.28 for entropic.
 - **Each buys a different tail.** Shortfall cuts the worst-5% average but not the single worst month (put
   −19.6% against −14.4% for mean–variance λ 1). Entropic cuts only the single worst month (call −13.9%
   against −16.9%; put −11.9% against −14.4%). Over the rest of the worst 10% of months its results are
-  mostly the lowest (chart), its worst-1% average is no better (call 4.57–4.78% against 4.58–4.70%; put
+  mostly the lowest (chart), its worst-1% average is about the same (call 4.57–4.78% against 4.58–4.70%; put
   4.13–4.20% against 4.12–4.20%) and its spread is wider (up to 1.16% call and 1.27% put, against 0.85% and
   0.70%).
 - **The premium received is too small under every risk.** The average result is close to zero (−0.059%
@@ -173,8 +178,9 @@ the smallest worst fall.
   −0.180% (17.0% and 26.5%).
 - **The delta band is better, reported beside.** +0.113% a month (t 0.99), worst month −4.10%, worst fall
   6.53%. It would not pass the rule either (limit 2.71%). The chosen hedge minus the band is −0.060% a
-  month, with a 90% range of −0.144% to +0.017% over resampled months, so the gap could be zero. The band widths were chosen on
-  these same months (dhs/03), which favours the band.
+  month, with a 90% range of −0.144% to +0.017% over resampled months (finding 3's resample of the same
+  months gives +0.016%), so the gap could be zero. The band widths were chosen on
+  these same months (delta-hedging-simulator's finding 3), which favours the band.
 - **The chosen networks' weights** are saved in `docs/data/choose.json`; topic 6 tests exactly these, once,
   on 2021–2026.
 
@@ -208,9 +214,9 @@ simple delta band? Read from the committed results of findings 5 and 6, both at 
 - **No.** The chosen network's book trails the band's by 0.060% of NIFTY a month on 2015–2020, where it
   was chosen, and by 0.045% on 2021–2026, where it was tested once. Over all 141 months that is −0.052% a
   month, a running total of −7.38% of NIFTY.
-- **It is a steady drift, not one bad month.** The network is ahead in 48% of months on 2015–2020 and 51%
-  on 2021–2026. The worst month, February 2020, costs it 2.401% against the band; without it the average
-  gap is still −0.036% a month.
+- **Where it lost.** On 2015-01 to 2020-01 the gap is small: −0.46% of NIFTY in all (−0.008% a month).
+  February to November 2020 cost −3.77%, February alone −2.401%. On 2021–2026 it drifted down steadily:
+  −3.15% (−0.045% a month), with the network ahead in 51% of months.
 - **The sale itself.** With the band, the book makes +0.113% of NIFTY a month on 2015–2020 and +0.163% on
   2021–2026. With the network it makes +0.054% and +0.118% (t 1.29 on the check), below the check's
   t ≥ 2.
@@ -246,10 +252,12 @@ folder holding `market.parquet` with NIFTY's daily close. Neither is committed.
   `src/dh/reports.py`: `dh report <topic>`.
 - `src/dh/check.py`: the once-only check's guard (pinned networks, runs once) and block-bootstrap p.
 - `runs/choice-rule.md`, `runs/check.json`: the rules, pushed before their runs.
-- `src/dh/site.py`, `src/dh/page.html`: the lab page.
+- `src/dh/site.py`, `src/dh/page.html` and one `.html` + `.js` pair per section: the lab page, built by
+  `scripts/build_site.py`; `src/dh/plots.py`: chart style and the growing GIFs; `src/dh/cli.py`: `dh`.
 - Conventions: costs at 2026 rates (each trade's own date's tax shown beside in the check); money in rupees per unit of NIFTY, results in % of NIFTY's value; one hedge decision per
   trading day at the close; rate 6.5% a year.
 - Data: NSE F&O bhavcopy via implied-vol-surface, NSE bhavcopy archive, Yahoo Finance (NIFTY 2007-09 to 2013-02).
-- Charts: one per finding, a GIF that grows and a large PNG, in `docs/img`.
+- Charts: at least one per finding (two for finding 1), a GIF that grows and a large PNG, in `docs/img`;
+  `dh report charts` redraws the choice and check charts from the committed results.
 
 Research only, not investment advice. MIT licence.

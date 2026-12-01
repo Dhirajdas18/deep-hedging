@@ -4,10 +4,11 @@ with the spread of that median over many groups of as many simulated months. A s
 statistic when the real median lies inside the groups' 5th-95th percentile band.
 
 Units are months (71 real): a month's call and put share one path, so path statistics count each
-path once and the book adds the call and the put, as dhs/07 does. Per month (daily log returns of
-the forward, sale to settlement): realised volatility (a year, 252 days), worst day, and the dhs/07
-book with the delta band, call plus put, after futures and option costs (% of the forward). Per
-group, pooling all its daily returns: the share of days moving more than 3% and the excess kurtosis.
+path once and the book adds the call and the put, as delta-hedging-simulator's finding 7 does.
+Per month (daily log returns of the forward, sale to settlement): realised volatility (a year, 252
+days), worst day, and that book with the delta band, call plus put, after futures and option
+costs (% of the forward). Per group, pooling all its daily returns: the share of days moving more
+than 3% and the excess kurtosis.
 """
 
 import math
@@ -24,7 +25,7 @@ POOLED = {"days over 3% (pooled share %)": lambda x: 100 * float((np.abs(x) > 0.
 
 
 def option_net(c: dict) -> float:
-    """The dhs/07 book's result for one sold option hedged with the delta band, % of F0."""
+    """The delta-band book's result for one sold option hedged with the delta band, % of F0."""
     pnl, _, _ = costs.band_hedge(c["F"], c["t"], c["K"], c["T"], data.R, c["vol"], c["kind"],
                                  c["settle"], costs.BANDS[c["kind"]])
     prem = float(bs.black76(c["F"][0], c["K"], c["T"], data.R, c["vol"], c["kind"]))
@@ -65,8 +66,9 @@ def compare(real: list[dict], sims: list[dict], q=(5, 95)) -> dict:
 
 
 def worst_fall(x: np.ndarray) -> float:
-    """Largest drop of the running sum of monthly results from its previous high (as dhs
-    `verdict.summary`: highs counted from the first month, not from zero)."""
+    """Largest drop of the running sum of monthly results from its previous high (as
+    delta-hedging-simulator's `verdict.summary`: highs counted from the first month, not from
+    zero)."""
     run = np.cumsum(x)
     return float(-(run - np.maximum.accumulate(run)).min())
 

@@ -80,8 +80,8 @@ class Hedger(nn.Module):
 
 def pnl(b: dict, hedge, cost=None, trades: list | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     """Hedged P&L (Rs per unit, at expiry) and costs paid, for a network or a function
-    hedge(b, k, held) -> tensor. `cost(units, F)` is the cost of a trade; None = no costs. If a
-    list is given as `trades`, the number of trades per month is appended to it."""
+    hedge(b, k, held) -> tensor. `cost(units, F, k)` is the cost of a trade at close k; None =
+    no costs. If a list is given as `trades`, the number of trades per month is appended to it."""
     F, t, T, r = b["F"], b["t"], b["T"], b["r"]
     held = torch.zeros_like(F[:, 0])
     gain, paid = torch.zeros_like(held), torch.zeros_like(held)

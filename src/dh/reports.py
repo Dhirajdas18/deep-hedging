@@ -290,8 +290,8 @@ def report_costs(out_dir: Path) -> dict:
     """With Indian futures costs (2026 rates). Networks trained on 50,000 source-A months per option
     with a mean-variance loss (lambda 0.5 to 8) against daily delta hedging and delta bands
     (0.01 to 0.1), scored on 10,000 held-out A months; then, reported only, on the 71 real
-    2015-2020 months, with the dhs/07 book (bands 0.03 call, 0.01 put) against the lambda-1
-    network book, paired by month. Needs DH_LAKE_DIR and DH_IV_DIR."""
+    2015-2020 months, with the band book (0.03 call, 0.01 put) against the lambda-1 network
+    book, paired by month. Needs DH_LAKE_DIR and DH_IV_DIR."""
     import torch
 
     from dh import costs, net, sources
@@ -345,7 +345,7 @@ def report_costs(out_dir: Path) -> dict:
                 f"real 2015-2020: mean {r['mean']:+.3f}, spread {r['sd']:.3f}, "
                 f"cost {r['cost']:.3f}, trades {r['trades']:.1f}")
 
-    # real months, the dhs/07 book (bands) against the lambda-1 network book, paired by month
+    # real months, the band book against the lambda-1 network book, paired by month
     opt = []
     for c in cases:
         prem = float(bs.black76(c["F"][0], c["K"], c["T"], data.R, c["vol"], c["kind"]))
@@ -404,7 +404,7 @@ RISKS = (("mean–variance λ 1", "mean_variance", 1.0), ("mean–variance λ 4"
 def report_risk(out_dir: Path) -> dict:
     """What risk the hedge fights. With 2026 futures costs, one network per option and risk measure
     (mean-variance lambda 1 and 4, expected shortfall 95%, entropic gamma 1 and 4), trained on the
-    dh/03 source-A months and scored on the same 10,000 held-out months: every measure for every
+    finding 3 source-A months and scored on the same 10,000 held-out months: every measure for every
     network, the tail, the hedge's distance from the delta, and the indifference price: every
     measure here is cash-invariant, so adding rho(x) to every month's result (at expiry, % of F0)
     makes the sale just worth it; reported beside the average premium received. Then,
@@ -500,7 +500,8 @@ REPORTS["risk"] = report_risk
 def report_choose(out_dir: Path) -> dict:
     """Which training source and risk setting, chosen on the 71 real 2015-2020 months by the rule in
     runs/choice-rule.md: sources A (fitted GARCH) and B (5-day block bootstrap), the five risk
-    settings of dh/04, each scored as the dhs/07 book (call + put after futures and option costs).
+    settings of finding 4, each scored as the book (call + put after futures and option
+    costs).
     The delta-band book is reported beside. Needs DH_LAKE_DIR and DH_IV_DIR."""
     import torch
 
@@ -573,22 +574,7 @@ def report_choose(out_dir: Path) -> dict:
                       "dates": [f"{c['date']:%Y-%m}" for c in real["call"]],
                       "diff_lo": float(lo), "diff_hi": float(hi)})
 
-    # chart: running sum of the book, chosen and band highlighted, the rest muted
-    fig, ax = plt.subplots(figsize=(11, 4.6))
-    t = np.arange(1, len(band) + 1)
-    for row in rows:
-        if row is not pick:
-            ax.plot(t, np.cumsum(row["book"]), color=plots.MUTED, lw=1, alpha=0.6)
-    ax.plot(t, np.cumsum(band), color=plots.SERIES[1], lw=2, label="Delta band (dhs/07)")
-    ax.plot(t, np.cumsum(pick["book"]), color=plots.SERIES[0], lw=2.2,
-            label=f"Chosen: {pick['name']}")
-    ax.set_xlabel("Months since January 2015")
-    ax.set_ylabel("Running sum, % of NIFTY")
-    ax.legend(loc="upper left", frameon=False)
-    ax.set_title("Real 2015–2020 months, call + put after all costs (grey: the other 9 candidates)",
-                 loc="left", fontsize=10)
-    fig.tight_layout()
-    plots.save(fig, out_dir, "choose")
+    _plot_choose(json.loads((DOCS / "choose.json").read_text(encoding="utf-8")), out_dir)
     return res
 
 
@@ -597,7 +583,7 @@ REPORTS["choose"] = report_choose
 
 def report_check(out_dir: Path) -> dict:
     """The once-only check on 2021-2026 (rule in runs/check.json, pushed before the run): the
-    networks chosen in dh/05 against the delta band, the call + put book per month after futures
+    networks chosen in finding 5 against the delta band, the call + put book per month after futures
     and option costs at 2026 rates, paired by month. The same with each trade's own date's STT is
     reported beside. Refuses to run unless runs/check.json is pending with the pinned networks.
     Needs DH_LAKE_DIR and DH_IV_DIR."""
@@ -669,21 +655,7 @@ def report_check(out_dir: Path) -> dict:
     _write("check", {"dates": dates, "results": results,
                      "books": {k: {n: v.tolist() for n, v in x.items()} for k, x in books.items()}})
 
-    # chart: running totals on the test months, 2026 rates
-    fig, ax = plt.subplots(figsize=(11, 4.6))
-    t = np.arange(1, len(dates) + 1)
-    x = books["2026"]
-    ax.plot(t, np.cumsum(x["band"]), color=plots.SERIES[1], lw=2, label="Delta band (dhs/07)")
-    ax.plot(t, np.cumsum(x["net"]), color=plots.SERIES[0], lw=2.2,
-            label="Network (A, mean–variance λ 1)")
-    ax.axhline(0, color=plots.GRID, lw=1)
-    ax.set_xlabel(f"Months since {dates[0]}")
-    ax.set_ylabel("Running sum, % of NIFTY")
-    ax.legend(loc="upper left", frameon=False)
-    ax.set_title("Once-only check, real 2021–2026 months, call + put after all costs (2026 rates)",
-                 loc="left", fontsize=10)
-    fig.tight_layout()
-    plots.save(fig, out_dir, "check")
+    _plot_check(json.loads((DOCS / "check.json").read_text(encoding="utf-8")), out_dir)
     return res
 
 
@@ -713,6 +685,11 @@ def report_verdict(out_dir: Path) -> dict:
     res["network minus band, all months"] = (f"{len(d)} months: {d.mean():+.3f}% a month, running "
                                             f"total {d.sum():+.2f}% of NIFTY")
     dates = chosen["dates"] + chk["dates"]
+    cut = [dates.index("2020-02"), dates.index("2021-01"), len(d)]
+    res["network minus band, running total by stretch"] = (
+        f"2015-01 to 2020-01 {d[:cut[0]].sum():+.2f}% ({d[:cut[0]].mean():+.3f} a month), "
+        f"2020-02 to 2020-11 {d[cut[0]:cut[1]].sum():+.2f}%, "
+        f"2021-01 to {dates[-1]} {d[cut[1]:].sum():+.2f}% ({d[cut[1]:].mean():+.3f} a month)")
     lo, hi = int(d.argmin()), int(d.argmax())
     res["network minus band, extreme months"] = (
         f"worst {dates[lo]} {d[lo]:+.3f}%, best {dates[hi]} {d[hi]:+.3f}%; without the worst month "
@@ -739,3 +716,52 @@ def report_verdict(out_dir: Path) -> dict:
 
 
 REPORTS["verdict"] = report_verdict
+
+
+def _plot_choose(d: dict, out_dir: Path) -> None:
+    """Running sum of the 2015-2020 book: the chosen candidate and the band, the rest muted."""
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    t = np.arange(1, len(d["band"]) + 1)
+    for row in d["rows"]:
+        if row["name"] != d["chosen"]:
+            ax.plot(t, np.cumsum(row["book"]), color=plots.MUTED, lw=1, alpha=0.6)
+    pick = next(r for r in d["rows"] if r["name"] == d["chosen"])
+    ax.plot(t, np.cumsum(d["band"]), color=plots.SERIES[1], lw=2, label="Delta band (0.03 / 0.01)")
+    ax.plot(t, np.cumsum(pick["book"]), color=plots.SERIES[0], lw=2.2,
+            label=f"Chosen: {pick['name']}")
+    ax.set_xlabel(f"Months since {d['dates'][0]}")
+    ax.set_ylabel("Running sum, % of NIFTY")
+    ax.legend(loc="upper left", frameon=False)
+    ax.set_title("Real 2015–2020 months, call + put after all costs (grey: the other 9 candidates)",
+                 loc="left", fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "choose")
+
+
+def _plot_check(d: dict, out_dir: Path) -> None:
+    """Running totals on the 2021-2026 check months, 2026 rates."""
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    x = d["books"]["2026"]
+    t = np.arange(1, len(d["dates"]) + 1)
+    ax.plot(t, np.cumsum(x["band"]), color=plots.SERIES[1], lw=2, label="Delta band (0.03 / 0.01)")
+    ax.plot(t, np.cumsum(x["net"]), color=plots.SERIES[0], lw=2.2,
+            label="Network (A, mean–variance λ 1)")
+    ax.axhline(0, color=plots.GRID, lw=1)
+    ax.set_xlabel(f"Months since {d['dates'][0]}")
+    ax.set_ylabel("Running sum, % of NIFTY")
+    ax.legend(loc="upper left", frameon=False)
+    ax.set_title("Once-only check, real 2021–2026 months, call + put after all costs (2026 rates)",
+                 loc="left", fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "check")
+
+
+def report_charts(out_dir: Path) -> dict:
+    """Redraw the choice and check charts from the committed results (no market data, no training;
+    the check itself never re-runs)."""
+    for name, plot in (("choose", _plot_choose), ("check", _plot_check)):
+        plot(json.loads((DOCS / f"{name}.json").read_text(encoding="utf-8")), out_dir)
+    return {"redrawn": "choose, check"}
+
+
+REPORTS["charts"] = report_charts

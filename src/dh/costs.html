@@ -2,7 +2,7 @@
 how widely the monthly result spreads (less is safer), up is the average result (% of NIFTY). Up and to
 the left is better. Grey dots are delta bands, from hedging every day to waiting until the delta has
 moved 0.1; blue dots are networks trained with more weight on cost (λ 0.5) or on risk (λ 8). The band
-widths were chosen on the real 2015–2020 months (dhs/03), which favours them there. Switch
+widths were chosen on the real 2015–2020 months (delta-hedging-simulator’s finding 3), which favours them there. Switch
 between held-out simulated months and the real 2015–2020 months.</p>
 <p class="note"><strong>$headline</strong></p>
 <div class="calc"><div class="calc-controls">
@@ -12,7 +12,7 @@ between held-out simulated months and the real 2015–2020 months.</p>
 <div id="c-costs" class="sim-chart" role="img" aria-label="Average result against its spread for delta bands and networks"></div>
 <h3>One real month, day by day</h3>
 <p class="note">How to read it: futures held after each close in one real month, by the daily delta, the
-dhs/07 delta band and the network (λ 1). Flat stretches are days the band didn’t trade.</p>
+delta band (0.03 call, 0.01 put) and the network (λ 1). Flat stretches are days the band didn’t trade.</p>
 <div class="calc"><div class="calc-controls">
 <label>Month <select id="co-month">$monthopts</select></label>
 </div></div>
