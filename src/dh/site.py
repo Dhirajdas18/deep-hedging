@@ -2,6 +2,7 @@
 (docs/data), so the Pages build needs no raw data."""
 
 import datetime
+import json
 import re
 from pathlib import Path
 from string import Template
@@ -16,8 +17,41 @@ ICON = (
     "%3C/svg%3E"
 )
 HERE = Path(__file__).parent
+MONTHS = Template((HERE / "months.html").read_text(encoding="utf-8"))
+MONTHSJS = (HERE / "months.js").read_text(encoding="utf-8")
+DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
+
+
+def _load(name: str) -> dict | None:
+    f = DATA / f"{name}.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+
+LABELS = {"realised vol %": "Volatility, % a year",
+          "worst day %": "Worst day, %",
+          "band book % of F": "Band book, % of NIFTY",
+          "days over 3% (pooled share %)": "Days over 3%, % of days",
+          "excess kurtosis (pooled)": "Fat tails (kurtosis)"}
+
+
+def months_section() -> str:
+    d = _load("months")
+    if d is None:
+        return '<p class="note">The training months are being built.</p>'
+
+    def cell(v):
+        return f"{v['lo']:.2f} to {v['hi']:.2f} ({'inside' if v['match'] else 'outside'})"
+
+    rows = "".join(
+        f'<tr><th scope="row"><span class="text">{lab}</span></th>'
+        f"<td>{d['stats']['A'][k]['real']:.2f}</td><td>{cell(d['stats']['A'][k])}</td>"
+        f"<td>{cell(d['stats']['B'][k])}</td></tr>" for k, lab in LABELS.items())
+    opts = "".join(f'<option value="{i}">{m}</option>' for i, m in enumerate(d["dates"]))
+    return MONTHS.substitute(n=f"{d['n']:,}", monthopts=opts, rows=rows,
+                             data=json.dumps({k: d[k] for k in ("dates", "real", "bands")}),
+                             js=MONTHSJS)
 
 
 def method_section() -> str:
@@ -32,6 +66,12 @@ NIFTY’s value, not of the margin a broker would hold.</li>
 
 
 SECTIONS = [
+    (
+        "The training months",
+        "Made-up months the network trains on, beside the real months it will be judged on. "
+        "Research only, not investment advice.",
+        months_section,
+    ),
     (
         "Method and caveats",
         "What the lab assumes, and what it leaves out.",

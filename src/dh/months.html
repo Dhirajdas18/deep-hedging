@@ -1,0 +1,16 @@
+<p class="note">How to read it: each grey line is one real month, NIFTY futures’ move from the day an option
+was sold to its expiry (71 month-ends, 2015–2020). The blue bands are where $n months made by the chosen
+training source go: the light band holds 90% of them, the darker one the middle half, the dashed line
+is the middle. A good source’s bands wrap the grey lines without being much wider. Pick a source, and
+a real month to pick it out.</p>
+<div class="calc"><div class="calc-controls">
+<label>Training source <select id="mo-src"><option value="A">A: fitted GARCH</option><option value="B">B: resampled 2007–2014</option></select></label>
+<label>Real month <select id="mo-month"><option value="">none</option>$monthopts</select></label>
+</div></div>
+<div id="c-months" class="sim-chart tall" role="img" aria-label="Real 2015–2020 NIFTY months against the range of months from the chosen training source"></div>
+<div class="table-scroll"><table class="data compact">
+<caption>Medians per month, except the last two, which pool all days. Real 2015–2020 value against the 5–95% range of the same value over 200 groups of simulated months.</caption>
+<thead><tr><th scope="col"><span class="text">Statistic</span></th><th scope="col">Real</th><th scope="col">A: fitted GARCH</th><th scope="col">B: resampled</th></tr></thead>
+<tbody>$rows</tbody></table></div>
+<script id="dh-months" type="application/json">$data</script>
+<script>$js</script>

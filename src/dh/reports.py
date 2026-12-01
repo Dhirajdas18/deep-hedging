@@ -73,7 +73,7 @@ def report_months(out_dir: Path) -> dict:
     pick = rng.choice(n, 30, replace=False)
     r2 = lambda a: np.where(np.isnan(a), None, np.round(a, 2)).tolist()  # noqa: E731
     _write("months", {
-        "params": {k: float(v) for k, v in p.items()},
+        "params": {k: float(v) for k, v in p.items()}, "n": n,
         "stats": {k: {s: v[s] for s in months.STATS} for k, v in cmp.items()},
         "dates": [f"{c['date']:%Y-%m}" for c in cases[::2]],
         "real": r2(real), "bands": {k: r2(v) for k, v in bands.items()},
