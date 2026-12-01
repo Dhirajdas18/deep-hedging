@@ -3,10 +3,7 @@
   "fixed": "2026-12-01, before the first run of `dh report check`",
   "networks": "docs/data/choose.json weights (A, mean–variance λ 1), chosen on 2015-2020 by runs/choice-rule.md",
   "weights_sha256": "947ff687e82ac349d999d078a8edb4bfa6df05b4aaf0ce6af76b83b697604244",
-  "months": [
-    "2021-01",
-    "2026-10"
-  ],
+  "months": "month-ends from 2021-01 whose monthly expiry (20-45 days) settles on or before the last NIFTY close in the data",
   "book": "at-the-money call + 95% put sold each month-end, each hedged with NIFTY futures, after futures and option costs at 2026 rates, % of NIFTY, per month",
   "rival": "delta band, 0.03 futures for the call and 0.01 for the put (dhs/07)",
   "rule": [
@@ -51,5 +48,9 @@
       },
       "reopens": false
     }
-  }
+  },
+  "tested_months": [
+    "2021-01",
+    "2026-10"
+  ]
 }

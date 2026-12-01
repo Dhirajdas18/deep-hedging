@@ -664,7 +664,7 @@ def report_check(out_dir: Path) -> dict:
             + f"; the learned hedge passes: {'yes' if v['reopens'] else 'no'}")
     dates = [f"{c['date']:%Y-%m}" for c in _split(cases, "call")]
     res["months"] = f"{dates[0]} to {dates[-1]}"
-    rule.update({"status": "done", "results": results, "months": [dates[0], dates[-1]]})
+    rule.update({"status": "done", "results": results, "tested_months": [dates[0], dates[-1]]})
     check._save(check.CHECK, rule)
     _write("check", {"dates": dates, "results": results,
                      "books": {k: {n: v.tolist() for n, v in x.items()} for k, x in books.items()}})

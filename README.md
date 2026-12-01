@@ -192,7 +192,7 @@ own book has t ≥ 2; (3) its worst fall is at most 2 years of its average profi
 - **It fails all three.** The network book makes +0.118% of NIFTY a month against +0.163% for the band:
   network minus band −0.045%, p 0.963 (1: no). Its t is 1.29 (2: no). Its worst fall is 2.957% against a
   limit of 2.833% (3: no).
-- **With each trade's own date's tax** (lower before 2023 and 2024's rises; reported beside, not part of
+- **With each trade's own date's tax** (lower before the 2023, 2024 and 2026 rises; reported beside, not part of
   the check): network +0.144%, band +0.193%, difference −0.049%, p 0.972. t is 1.57, and the worst fall
   of 2.857% is within its limit of 3.451%. It still fails conditions 1 and 2.
 - **The band's own worst fall is smaller:** 2.466% against 2.957% at 2026 rates.
