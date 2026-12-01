@@ -124,18 +124,21 @@ def choose_section() -> str:
     rows = "".join(
         f'<tr><th scope="row"><span class="text">{r["name"]}</span></th>'
         f"<td>{r['mean']:+.3f}</td><td>{r['sd']:.3f}</td><td>{r['worst']:+.3f}</td>"
-        f"<td>{r['fall']:.3f}</td><td>{max(0.0, 24 * r['mean']):.3f}</td>"
+        f"<td>{r['fall']:.3f}</td><td>{24 * r['mean']:+.3f}</td>"
         f"<td>{'yes' if r['mean'] > 0 and r['fall'] <= 24 * r['mean'] else 'no'}</td></tr>"
         for r in d["rows"])
     b = d["band_stats"]
     rows += (f'<tr><th scope="row"><span class="text">Delta band (beside)</span></th>'
              f"<td>{b['mean']:+.3f}</td><td>{b['sd']:.3f}</td><td>{b['worst']:+.3f}</td>"
-             f"<td>{b['fall']:.3f}</td><td>{max(0.0, 24 * b['mean']):.3f}</td><td>—</td></tr>")
+             f"<td>{b['fall']:.3f}</td><td>{24 * b['mean']:+.3f}</td><td>—</td></tr>")
     pick = next(r for r in d["rows"] if r["name"] == d["chosen"])
     i = d["rows"].index(pick)
     opts = "".join(f'<option value="{j}"{" selected" if j == i else ""}>{r["name"]}</option>'
                    for j, r in enumerate(d["rows"]))
-    headline = (f"The rule chose {d['chosen']}: {pick['mean']:+.3f}% of NIFTY a month against "
+    none = not any(r["mean"] > 0 and r["fall"] <= 24 * r["mean"] for r in d["rows"])
+    headline = (("No candidate qualified, so the rule took the smallest worst fall: " if none
+                 else "The rule chose ") + f"{d['chosen']}: {pick['mean']:+.3f}% of NIFTY a month "
+                f"against "
                 f"{b['mean']:+.3f}% for the delta band (difference "
                 f"{pick['mean'] - b['mean']:+.3f}%, "
                 f"90% range {d['diff_lo']:+.3f}% to {d['diff_hi']:+.3f}%).")
