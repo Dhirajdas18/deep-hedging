@@ -81,3 +81,14 @@ def test_gbm_months_are_martingales_at_the_sold_vol():
     r = np.array([np.diff(np.log(c["F"])) for c in calls])
     dt = np.diff(cases[0]["t"])
     assert np.isclose(r.var(axis=0).mean() / dt.mean(), 0.15**2, rtol=0.03)
+
+
+def test_gbm_moves_each_option_at_its_own_sold_vol():
+    cases = _cases(days=22)
+    for c in cases[1::2]:
+        c["vol"] = 0.25  # puts sold at a higher vol than calls
+    m = sources.gbm(cases, 20000, seed=6)
+    dt = np.diff(cases[0]["t"]).mean()
+    for kind, vol in (("call", 0.15), ("put", 0.25)):
+        r = np.array([np.diff(np.log(c["F"])) for c in m if c["kind"] == kind])
+        assert np.isclose(r.var(axis=0).mean() / dt, vol**2, rtol=0.03)

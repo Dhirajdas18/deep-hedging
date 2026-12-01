@@ -65,14 +65,16 @@ def features(b: dict, k: int, held: torch.Tensor) -> torch.Tensor:
 
 
 class Hedger(nn.Module):
-    def __init__(self, kind: str, width: int = 32):
+    def __init__(self, kind: str, width: int = 32, use_held: bool = True):
         super().__init__()
         self.sign = 1.0 if kind == "call" else -1.0
+        # without costs the hedge held carries no information: its input weight is zero
+        self.scale = SCALE[:4] + ((SCALE[4] if use_held else 0.0),)
         self.body = nn.Sequential(nn.Linear(N_IN, width), nn.SiLU(), nn.Linear(width, width),
                                   nn.SiLU(), nn.Linear(width, 1))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x * torch.tensor(SCALE, dtype=x.dtype)
+        x = x * torch.tensor(self.scale, dtype=x.dtype)
         return self.sign * torch.sigmoid(self.body(x)).squeeze(-1)
 
 
@@ -109,7 +111,7 @@ def train(b: dict, kind: str, loss=variance_loss, epochs: int = 100, batch_size:
           lr: float = 3e-3, seed: int = 20261201, cost=None) -> Hedger:
     """Adam with the step size decaying to zero along a cosine over all steps."""
     torch.manual_seed(seed)
-    net = Hedger(kind)
+    net = Hedger(kind, use_held=cost is not None)
     opt = torch.optim.Adam(net.parameters(), lr=lr)
     n = b["F"].shape[0]
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * -(-n // batch_size))
@@ -128,6 +130,6 @@ def train(b: dict, kind: str, loss=variance_loss, epochs: int = 100, batch_size:
 def export(net: Hedger) -> dict:
     """Weights as plain lists, for the browser."""
     layers = [m for m in net.body if isinstance(m, nn.Linear)]
-    return {"sign": net.sign, "scale": list(SCALE),
+    return {"sign": net.sign, "scale": list(net.scale),
             "layers": [{"W": m.weight.detach().double().tolist(),
                         "b": m.bias.detach().double().tolist()} for m in layers]}

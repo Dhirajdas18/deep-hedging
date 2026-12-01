@@ -142,16 +142,18 @@ def hist20(close: pd.Series, d0) -> float:
 
 
 def gbm(cases: list[dict], n: int, seed: int) -> list[dict]:
-    """n paths (2n option cases) of Black-Scholes months: each copies a real month and moves at
-    that month's call's sold vol, with no drift (calendar time, as Black-76 prices it)."""
+    """2n Black-Scholes option months: draw j copies a real month; its call and its put each move
+    at their own sold vol (same shocks), with no drift (calendar time, as Black-76 prices it), so
+    the Black-76 delta at the sold vol is the textbook hedge for both."""
     rng = np.random.default_rng(seed)
     idx = rng.integers(_pairs(cases), size=n)
     steps = max(len(c["F"]) for c in cases) - 1
     z = rng.standard_normal((n, steps))
-    x = np.zeros((n, steps))
+    out = []
     for j, m in enumerate(idx):
-        c = cases[2 * m]
-        dt = np.diff(c["t"])
-        s = c["vol"] * np.sqrt(dt)
-        x[j, : len(dt)] = s * z[j, : len(dt)] - 0.5 * s**2
-    return _months(cases, x, idx)
+        for c in cases[2 * m: 2 * m + 2]:
+            dt = np.diff(c["t"])
+            s = c["vol"] * np.sqrt(dt)
+            F = c["F"][0] * np.exp(np.r_[0.0, np.cumsum(s * z[j, : len(dt)] - 0.5 * s**2)])
+            out.append({**c, "F": F, "settle": float(F[-1])})
+    return out

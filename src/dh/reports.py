@@ -155,9 +155,9 @@ def _ratio_band(a: np.ndarray, b: np.ndarray, n: int = 5000, seed: int = 3) -> t
 
 def report_nocost(out_dir: Path) -> dict:
     """Deep hedging without costs. One network per option type, trained to minimise the variance
-    of hedged P&L on 50,000 months, scored on 10,000 held-out months: (1) Black-Scholes months
-    at each copied month's sold vol, where the answer is the Black-76 delta; (2) source A months;
-    then (3) the real 2015-2020 months. Needs DH_LAKE_DIR and DH_IV_DIR."""
+    of hedged P&L on 50,000 months, scored on 10,000 held-out months: (1) Black-Scholes months,
+    each option moving at its own sold vol, where the answer is the Black-76 delta; (2) source A
+    months; then (3) the real 2015-2020 months. Needs DH_LAKE_DIR and DH_IV_DIR."""
     import torch
 
     from dh import net, sources
@@ -235,6 +235,7 @@ def report_nocost(out_dir: Path) -> dict:
 def _load_weights(model, w: dict) -> None:
     import torch
 
+    model.scale = tuple(w["scale"])
     layers = [m for m in model.body if isinstance(m, torch.nn.Linear)]
     with torch.no_grad():
         for m, lw in zip(layers, w["layers"], strict=True):

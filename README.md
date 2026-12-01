@@ -63,24 +63,25 @@ simulated months (a month's call and put share one path, in the real data and in
 Deep hedging (Buehler, Gonon, Teichmann and Wood, 2019) replaces the hedging formula with a small
 network: at each close it sees the time left, how far NIFTY's futures are from the strike, the
 volatility the option was sold at, NIFTY's trailing 20-day volatility and the hedge already held, and
-answers with the number of futures to hold (0 to 1 for the call, −1 to 0 for the put). It is trained by
+answers with the number of futures to hold (0 to 1 for the call, −1 to 0 for the put). Without costs
+the hedge already held tells it nothing, so that input is switched off here. It is trained by
 making the hedged result of 50,000 months as steady as possible (smallest variance), here with no
 trading costs, and scored on 10,000 months it never saw. One network per option. First the sanity
-check: on Black–Scholes months (constant volatility at the sold level) the best answer is the
-Black–76 delta. Then source A's months, and the 71 real 2015–2020 months, where the 90% range comes
+check: on Black–Scholes months (each option's futures moving at the constant volatility it was sold
+at) the best answer is the Black–76 delta. Then source A's months, and the 71 real 2015–2020 months, where the 90% range comes
 from resampling the months (both hedges on the same months).
 
-- **On Black–Scholes months it finds the delta.** Call: 0.010 futures from the delta on average, spread of
-  the hedged result 0.429% of NIFTY against the delta's 0.425%. Put: 0.024 away, 0.312% against 0.332%
-  (a once-a-day hedge can beat the delta, which is only best when hedging never stops).
-- **On source A's months it beats the delta.** Spread 0.850% against 0.887% for the call and 0.693%
+- **On Black–Scholes months it finds the delta.** Call: 0.008 futures from the delta on average, spread of
+  the hedged result 0.428% of NIFTY against the delta's 0.425%. Put: 0.006 away, 0.379% against 0.374%.
+- **On source A's months it beats the delta.** Spread 0.850% against 0.887% for the call and 0.689%
   against 0.743% for the put, on held-out months.
-- **On the real months it is no better.** Trained on A: spread 0.572% against the delta's 0.516% for the
-  call (ratio 1.11, 90% range 0.97 to 1.33) and 0.628% against 0.561% for the put (1.12, 0.89 to 1.35).
-  Trained on Black–Scholes months: ratios 0.99 (0.95 to 1.04) and 1.05 (0.95 to 1.16). Every range
+- **On the real months it is no better.** Trained on A: spread 0.570% against the delta's 0.516% for the
+  call (ratio 1.10, 90% range 0.98 to 1.30) and 0.647% against 0.561% for the put (1.15, 0.88 to 1.41).
+  Trained on Black–Scholes months: ratios 0.99 (0.97 to 1.02) and 1.01 (0.98 to 1.03). Every range
   includes 1: 71 months can't tell these hedges apart.
-- **Far from the strike it guesses.** The put trained on A holds −0.70 futures when NIFTY is 8% below the
-  strike with 20 days left (volatility 13%), where the delta holds −0.99; months that far down are rare in training.
+- **Trained on A, the put holds fewer futures deep below the strike.** The put trained on A holds −0.75 futures when NIFTY
+  is 8% below the strike with 20 days left (volatility 13%), where the delta and the Black–Scholes-trained
+  network hold −0.99 and −0.98.
 
 ## Quick start
 

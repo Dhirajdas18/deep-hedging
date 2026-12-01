@@ -60,3 +60,14 @@ def test_vol_path_starts_at_hist20_and_rolls():
     assert np.isclose(v[0], 0.01) and np.isclose(v[25], 0.02)
     assert np.isclose(v[1], np.sqrt((19 * 0.01**2 + 0.02**2) / 20))
     assert bs.delta(100.0, 100.0, 0.1, R, 0.2, "call") > 0  # sanity of the import
+
+
+def test_a_network_without_costs_ignores_the_hedge_held():
+    m = net.Hedger("put", use_held=False)
+    x = torch.randn(50, net.N_IN)
+    y = x.clone()
+    y[:, 4] = torch.rand(50) - 1
+    with torch.no_grad():
+        assert torch.equal(m(x), m(y))
+    assert net.export(m)["scale"][4] == 0.0
+    assert net.Hedger("put").scale[4] != 0.0
