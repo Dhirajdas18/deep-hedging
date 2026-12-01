@@ -1,0 +1,81 @@
+"""The deep hedging lab: one static page built from code and the committed derived results
+(docs/data), so the Pages build needs no raw data."""
+
+import datetime
+import re
+from pathlib import Path
+from string import Template
+
+from dh import plots
+
+FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+ICON = (
+    "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E"
+    "%3Cpath d=%22M1 10c2-6 4-6 6 0s4 6 6 0M1 8h14%22 fill=%22none%22"
+    " stroke=%22%232a78d6%22 stroke-width=%221.6%22 stroke-linecap=%22round%22/%3E"
+    "%3C/svg%3E"
+)
+HERE = Path(__file__).parent
+PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
+REPO = "https://github.com/Dhirajdas18/deep-hedging"
+
+
+def method_section() -> str:
+    return """<ul class="plain">
+<li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
+days to expiry, at their implied volatility. The hedge is NIFTY futures, set once a day at the
+close.</li>
+<li>Costs are India’s 2026 rates for futures and options, applied to every year. Results are % of
+NIFTY’s value, not of the margin a broker would hold.</li>
+<li>Research only, not investment advice.</li>
+</ul>"""
+
+
+SECTIONS = [
+    (
+        "Method and caveats",
+        "What the lab assumes, and what it leaves out.",
+        method_section,
+    ),
+]
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+
+
+def build_html() -> str:
+    parts, nav = [], []
+    for title, blurb, make in SECTIONS:
+        sid = _slug(title)
+        nav.append(f'<li><a href="#{sid}">{title}</a></li>')
+        body = make()
+        parts.append(f'<section id="{sid}">\n<h2>{title}</h2>\n<p>{blurb}</p>\n{body}\n</section>')
+    dk = plots.DARK
+    s = plots.SERIES
+    return PAGE.substitute(
+        updated=datetime.date.today().strftime("%d %b %Y").lstrip("0"),
+        icon=ICON,
+        font=FONT,
+        repo=REPO,
+        surface=plots.SURFACE,
+        text=plots.TEXT,
+        text2=plots.TEXT_2,
+        grid=plots.GRID,
+        accent=s[0],
+        accent2=s[1],
+        green=s[2],
+        violet=s[6],
+        muted=plots.MUTED,
+        d_surface=dk[plots.SURFACE],
+        d_text=dk[plots.TEXT],
+        d_text2=dk[plots.TEXT_2],
+        d_grid=dk[plots.GRID],
+        d_accent=dk[s[0]],
+        d_accent2=dk[s[1]],
+        d_green=dk[s[2]],
+        d_violet=dk[s[6]],
+        d_muted="#6b6a64",
+        nav="\n".join(nav),
+        sections="\n".join(parts),
+    )

@@ -1,0 +1,44 @@
+[project]
+name = "deep-hedging"
+version = "0.1.0"
+description = "Deep hedging on real NIFTY options: a neural network that learns how much to hedge each day after Indian trading costs, trained on simulated and resampled months and tested once on 2021-2026 against a delta band."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Dhirajdas18" }]
+requires-python = ">=3.12"
+dependencies = [
+    "arch>=9.0.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.1",
+    "pillow>=13.0.0",
+    "pyarrow>=26.0.1",
+    "scipy>=1.18.1",
+    "torch>=2.10",
+    "yfinance>=1.8.0",
+]
+
+[project.scripts]
+dh = "dh.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "dh"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
