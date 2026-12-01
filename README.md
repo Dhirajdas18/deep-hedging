@@ -10,8 +10,8 @@ F&O bhavcopy and the NSE bhavcopy archive, with Yahoo Finance for NIFTY before 2
 are committed; the raw NSE data stays local.
 
 **Live deep hedging lab: [dhirajdas18.github.io/deep-hedging](https://dhirajdas18.github.io/deep-hedging/)**,
-see the training months beside real ones and, as each part ships, how the learned hedge differs from
-the textbook one.
+see the training months beside real ones, how the learned hedge differs from the textbook one, and how it
+did against a delta band on months it never saw.
 
 ## Features
 
@@ -21,7 +21,7 @@ the textbook one.
 - [x] Which risk the hedge fights: variance, expected shortfall or entropic risk
 - [x] Choosing the training source and risk setting on 2015–2020
 - [x] Once-only check on 2021–2026 against the delta band
-- [ ] Does a learned hedge make selling and hedging NIFTY options worth it
+- [x] Does a learned hedge make selling and hedging NIFTY options worth it
 
 ## Findings
 
@@ -197,11 +197,34 @@ own book has t ≥ 2; (3) its worst fall is at most 2 years of its average profi
   of 2.857% is within its limit of 3.451%. It still fails conditions 1 and 2.
 - **The band's own worst fall is smaller:** 2.466% against 2.957% at 2026 rates.
 
+### 7. A learned hedge does not make selling and hedging NIFTY options worth more than a delta band
+
+<a href="docs/img/verdict.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/verdict.png"><img src="docs/img/verdict.gif" alt="Running total of the network book minus the delta-band book from 2015 to 2026: it rises through 2015, falls below zero, drops sharply in February 2020 and keeps drifting down through the 2021 to 2026 check" width="720"></picture></a>
+
+The question this repo set out to answer: with India's costs, does a hedge learned by a network make the
+monthly NIFTY option sale (at-the-money call plus 95% put, each hedged with futures) pay better than the
+simple delta band? Read from the committed results of findings 5 and 6, both at 2026 rates.
+
+- **No.** The chosen network's book trails the band's by 0.060% of NIFTY a month on 2015–2020, where it
+  was chosen, and by 0.045% on 2021–2026, where it was tested once. Over all 141 months that is −0.052% a
+  month, a running total of −7.38% of NIFTY.
+- **It is a steady drift, not one bad month.** The network is ahead in 48% of months on 2015–2020 and 51%
+  on 2021–2026. The worst month, February 2020, costs it 2.401% against the band; without it the average
+  gap is still −0.036% a month.
+- **The sale itself.** With the band, the book makes +0.113% of NIFTY a month on 2015–2020 and +0.163% on
+  2021–2026. With the network it makes +0.054% and +0.118% (t 1.29 on the check), below the check's
+  t ≥ 2.
+- **On simulated months the network did look better** (findings 2 and 3: steadier than the daily delta
+  and every band).
+  That advantage did not show on real months, so a simulated win is not enough to change how options are
+  hedged here.
+
 ## Quick start
 
 ```bash
 uv sync
-DH_LAKE_DIR=/path/to/lake uv run dh report months   # topics: months, nocost, costs
+DH_LAKE_DIR=/path/to/lake uv run dh report months   # topics: months, nocost, costs, risk, choose
+uv run dh report verdict                             # reads committed results; check ran once (runs/check.json)
 uv run python scripts/build_site.py                  # the lab page -> site/index.html
 uv run pytest -q
 ```
@@ -219,9 +242,12 @@ folder holding `market.parquet` with NIFTY's daily close. Neither is committed.
   the 5-day block bootstrap (B).
 - `src/dh/net.py`: the hedging network (inputs, P&L, training); `src/dh/hedger.js`: the same network
   and the Black–76 delta in the browser.
-- `src/dh/months.py`: real vs simulated month statistics; `src/dh/reports.py`: `dh report <topic>`.
+- `src/dh/months.py`: real vs simulated month statistics, the worst fall and the choice rule;
+  `src/dh/reports.py`: `dh report <topic>`.
+- `src/dh/check.py`: the once-only check's guard (pinned networks, runs once) and block-bootstrap p.
+- `runs/choice-rule.md`, `runs/check.json`: the rules, pushed before their runs.
 - `src/dh/site.py`, `src/dh/page.html`: the lab page.
-- Conventions: money in rupees per unit of NIFTY, results in % of NIFTY's value; one hedge decision per
+- Conventions: costs at 2026 rates (each trade's own date's tax shown beside in the check); money in rupees per unit of NIFTY, results in % of NIFTY's value; one hedge decision per
   trading day at the close; rate 6.5% a year.
 - Data: NSE F&O bhavcopy via implied-vol-surface, NSE bhavcopy archive, Yahoo Finance (NIFTY 2007-09 to 2013-02).
 - Charts: one per finding, a GIF that grows and a large PNG, in `docs/img`.

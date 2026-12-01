@@ -30,6 +30,8 @@ CHOOSE = Template((HERE / "choose.html").read_text(encoding="utf-8"))
 CHOOSEJS = (HERE / "choose.js").read_text(encoding="utf-8")
 CHECK = Template((HERE / "check.html").read_text(encoding="utf-8"))
 CHECKJS = (HERE / "check.js").read_text(encoding="utf-8")
+VERDICT = Template((HERE / "verdict.html").read_text(encoding="utf-8"))
+VERDICTJS = (HERE / "verdict.js").read_text(encoding="utf-8")
 DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
@@ -174,13 +176,26 @@ def check_section() -> str:
     return CHECK.substitute(headline=headline, rows=rows, data=json.dumps(data), js=CHECKJS)
 
 
+def verdict_section() -> str:
+    d = _load("verdict")
+    if d is None:
+        return '<p class="note">The verdict comes after the once-only check.</p>'
+    x, n = d["diff"], d["split"]
+    mean = lambda v: sum(v) / len(v)  # noqa: E731
+    headline = (f"The network book trailed the delta band by {-mean(x[:n]):.3f}% of NIFTY a month "
+                f"on 2015–2020 and {-mean(x[n:]):.3f}% on 2021–2026: a learned hedge did not make "
+                "the sale pay more.")
+    return VERDICT.substitute(headline=headline, data=json.dumps(d), js=VERDICTJS)
+
+
 def method_section() -> str:
     return """<ul class="plain">
 <li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
 days to expiry, at their implied volatility. The hedge is NIFTY futures, set once a day at the
 close.</li>
-<li>Costs are India’s 2026 rates for futures and options, applied to every year. Results are % of
-NIFTY’s value, not of the margin a broker would hold.</li>
+<li>Costs are India’s 2026 rates for futures and options, applied to every year; the once-only
+check also shows each trade charged its own date’s securities transaction tax, beside the verdict.
+Results are % of NIFTY’s value, not of the margin a broker would hold.</li>
 <li>Research only, not investment advice.</li>
 </ul>"""
 
@@ -221,6 +236,12 @@ SECTIONS = [
         "The chosen networks against the delta band on months nothing was trained or chosen on, "
         "run once by a rule pushed first. Research only, not investment advice.",
         check_section,
+    ),
+    (
+        "Is a learned hedge worth it?",
+        "The whole run, 2015–2026: the learned hedge against the delta band, month by month. "
+        "Research only, not investment advice.",
+        verdict_section,
     ),
     (
         "Method and caveats",

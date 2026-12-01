@@ -688,3 +688,54 @@ def report_check(out_dir: Path) -> dict:
 
 
 REPORTS["check"] = report_check
+
+
+def report_verdict(out_dir: Path) -> dict:
+    """Does a learned hedge make selling and hedging NIFTY options worth it? Reads the committed
+    results only (docs/data/choose.json, check.json): the chosen network's book minus the delta
+    band's, per month, on 2015-2020 (where it was chosen) and 2021-2026 (the once-only check), both
+    at 2026 rates. Needs no market data."""
+    chosen = json.loads((DOCS / "choose.json").read_text(encoding="utf-8"))
+    chk = json.loads((DOCS / "check.json").read_text(encoding="utf-8"))
+    pick = next(r for r in chosen["rows"] if r["name"] == chosen["chosen"])
+    parts = {"2015-2020 (chosen on)": (np.array(pick["book"]), np.array(chosen["band"])),
+             "2021-2026 (once-only check)": (np.array(chk["books"]["2026"]["net"]),
+                                             np.array(chk["books"]["2026"]["band"]))}
+    res, diffs = {}, []
+    for name, (n, b) in parts.items():
+        d = n - b
+        diffs.append(d)
+        res[f"network minus band, {name}"] = (
+            f"{len(d)} months: {d.mean():+.3f}% of NIFTY a month, network ahead in "
+            f"{(d > 0).mean():.0%} of months; network book {n.mean():+.3f}, "
+            f"band book {b.mean():+.3f}")
+    d = np.concatenate(diffs)
+    res["network minus band, all months"] = (f"{len(d)} months: {d.mean():+.3f}% a month, running "
+                                            f"total {d.sum():+.2f}% of NIFTY")
+    dates = chosen["dates"] + chk["dates"]
+    lo, hi = int(d.argmin()), int(d.argmax())
+    res["network minus band, extreme months"] = (
+        f"worst {dates[lo]} {d[lo]:+.3f}%, best {dates[hi]} {d[hi]:+.3f}%; without the worst month "
+        f"the average is {np.delete(d, lo).mean():+.3f}% a month")
+    _write("verdict", {"dates": chosen["dates"] + chk["dates"], "diff": np.round(d, 5).tolist(),
+                       "split": len(diffs[0])})
+
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    t = np.arange(1, len(d) + 1)
+    run = np.cumsum(d)
+    ax.plot(t[: len(diffs[0])], run[: len(diffs[0])], color=plots.MUTED, lw=2,
+            label="2015–2020: candidates scored and the network chosen")
+    ax.plot(t[len(diffs[0]) - 1:], run[len(diffs[0]) - 1:], color=plots.SERIES[0], lw=2.2,
+            label="2021–2026: once-only check")
+    ax.axhline(0, color=plots.GRID, lw=1)
+    ax.set_xlabel("Months since 2015-01")
+    ax.set_ylabel("Running total, % of NIFTY")
+    ax.legend(loc="lower left", frameon=False)
+    ax.set_title("Network book minus delta-band book, call + put after all costs (2026 rates)",
+                 loc="left", fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "verdict")
+    return res
+
+
+REPORTS["verdict"] = report_verdict
