@@ -107,7 +107,7 @@ def variance_loss(p: torch.Tensor, b: dict) -> torch.Tensor:
 
 def train(b: dict, kind: str, loss=variance_loss, epochs: int = 100, batch_size: int = 1024,
           lr: float = 3e-3, seed: int = 20261201, cost=None) -> Hedger:
-    """Adam with the learning rate decaying to zero along a cosine over all steps."""
+    """Adam with the step size decaying to zero along a cosine over all steps."""
     torch.manual_seed(seed)
     net = Hedger(kind)
     opt = torch.optim.Adam(net.parameters(), lr=lr)
