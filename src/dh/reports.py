@@ -247,6 +247,25 @@ REPORTS["nocost"] = report_nocost
 
 
 LAMS = (0.5, 1.0, 2.0, 4.0, 8.0)
+
+
+def _holds(b: dict, hedger) -> list:
+    """Futures held after each close, per month (rounded), for the lab."""
+    import torch
+
+    from dh import net
+
+    out = []
+    with torch.no_grad():
+        held = torch.zeros_like(b["F"][:, 0])
+        for k in range(b["F"].shape[1] - 1):
+            live = b["t"][:, k] < b["T"]
+            new = hedger(net.features(b, k, held)) if isinstance(hedger, torch.nn.Module) \
+                else hedger(b, k, held)
+            held = torch.where(live, new, held)
+            out.append(torch.where(live, held, torch.full_like(held, float("nan"))))
+    a = torch.stack(out, dim=1).double().numpy()
+    return np.where(np.isnan(a), None, np.round(a, 3)).tolist()
 BAND_HS = (0.0, 0.01, 0.02, 0.03, 0.05, 0.1)
 
 
@@ -287,7 +306,7 @@ def report_costs(out_dir: Path) -> dict:
     s0 = np.array([h20[c["date"]] for c in cases])
     n_train, n_test = 50_000, 10_000
     months = sources.simulate_garch(p, cases, s0, n_train + n_test, seed=12)
-    res, frontier, weights, real_x = {}, {}, {}, {}
+    res, frontier, weights, real_x, paths = {}, {}, {}, {}, {}
     for kind in ("call", "put"):
         ms = _split(months, kind)
         hs = np.array([h20[c["date"]] for c in ms])
@@ -309,6 +328,14 @@ def report_costs(out_dir: Path) -> dict:
             real_x[f"net {lam}|{kind}"] = r.pop("_x")
             s.pop("_x")
             rows.append({"hedge": f"network λ {lam}", "held_out": s, "real": r})
+            if lam == 1.0:
+                paths[kind] = {"net": _holds(br, model), "delta": _holds(br, net.band(0.0)),
+                               "band": _holds(br, net.band(costs.BANDS[kind]))}
+        # the no-cost network (variance loss, hedge held off) on the same months, scored with costs
+        model = net.train(train, kind)
+        s, r = _score(test, model), _score(br, model)
+        s.pop("_x"), r.pop("_x")
+        rows.append({"hedge": "network trained without costs", "held_out": s, "real": r})
         frontier[kind] = rows
         for row in rows:
             s, r = row["held_out"], row["real"]
@@ -335,7 +362,12 @@ def report_costs(out_dir: Path) -> dict:
         f"band book mean {band_book.mean():+.3f} (spread {band_book.std(ddof=1):.3f}); network "
         f"(λ 1) {net_book.mean():+.3f} ({net_book.std(ddof=1):.3f}); network minus band "
         f"{d.mean():+.3f}, 90% range over resampled months {lo:+.3f} to {hi:+.3f}")
-    _write("costs", {"frontier": frontier, "weights": weights,
+    fut = {k: next(r["real"]["cost"] for r in frontier[k] if r["hedge"] == f"band {costs.BANDS[k]}")
+           for k in ("call", "put")}
+    res["real 2015-2020 band book futures cost, % of NIFTY a month"] = (
+        f"call {fut['call']:.3f} + put {fut['put']:.3f} = {fut['call'] + fut['put']:.3f}")
+    _write("costs", {"frontier": frontier, "weights": weights, "paths": paths,
+                     "dates": [f"{c['date']:%Y-%m}" for c in cases[::2]],
                      "book": {"band": band_book.tolist(), "net": net_book.tolist(),
                               "diff_lo": float(lo), "diff_hi": float(hi)}})
 
@@ -345,7 +377,7 @@ def report_costs(out_dir: Path) -> dict:
         rows = frontier[kind]
         for pick, col, lab in ((lambda r: not r["hedge"].startswith("network"), plots.MUTED,
                                 "delta band (0 to 0.1)"),
-                               (lambda r: r["hedge"].startswith("network"), plots.SERIES[0],
+                               (lambda r: r["hedge"].startswith("network λ"), plots.SERIES[0],
                                 "network (λ 0.5 to 8)")):
             sel = [r for r in rows if pick(r)]
             ax.plot([r["held_out"]["sd"] for r in sel], [r["held_out"]["mean"] for r in sel],

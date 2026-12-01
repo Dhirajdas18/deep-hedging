@@ -1,7 +1,8 @@
 <p class="note">How to read it: each dot is one way of hedging, scored after India’s futures costs. Across is
 how widely the monthly result spreads (less is safer), up is the average result (% of NIFTY). Up and to
 the left is better. Grey dots are delta bands, from hedging every day to waiting until the delta has
-moved 0.1; blue dots are networks trained with more weight on cost (λ 0.5) or on risk (λ 8). Switch
+moved 0.1; blue dots are networks trained with more weight on cost (λ 0.5) or on risk (λ 8). The band
+widths were chosen on the real 2015–2020 months (dhs/03), which favours them there. Switch
 between held-out simulated months and the real 2015–2020 months.</p>
 <p class="note"><strong>$headline</strong></p>
 <div class="calc"><div class="calc-controls">
@@ -9,5 +10,12 @@ between held-out simulated months and the real 2015–2020 months.</p>
 <label>Months <select id="co-set"><option value="held_out">Held-out simulated (source A)</option><option value="real">Real 2015–2020</option></select></label>
 </div></div>
 <div id="c-costs" class="sim-chart" role="img" aria-label="Average result against its spread for delta bands and networks"></div>
+<h3>One real month, day by day</h3>
+<p class="note">How to read it: futures held after each close in one real month, by the daily delta, the
+dhs/07 delta band and the network (λ 1). Flat stretches are days the band didn’t trade.</p>
+<div class="calc"><div class="calc-controls">
+<label>Month <select id="co-month">$monthopts</select></label>
+</div></div>
+<div id="c-costs-path" class="sim-chart short" role="img" aria-label="Futures held each day of one real month by the delta, the delta band and the network"></div>
 <script id="dh-costs" type="application/json">$data</script>
 <script>$js</script>

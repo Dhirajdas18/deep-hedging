@@ -86,7 +86,9 @@ def costs_section() -> str:
     headline = (f"Real 2015–2020 months, call plus put after all costs: the delta-band book made "
                 f"{band:+.3f}% of NIFTY a month, the network book (λ 1) {net:+.3f}% (difference "
                 f"{net - band:+.3f}%, 90% range {b['diff_lo']:+.3f}% to {b['diff_hi']:+.3f}%).")
-    return COSTS.substitute(headline=headline, data=json.dumps(d["frontier"]), js=COSTSJS)
+    opts = "".join(f'<option value="{i}">{m}</option>' for i, m in enumerate(d["dates"]))
+    data = {k: d[k] for k in ("frontier", "paths")}
+    return COSTS.substitute(headline=headline, monthopts=opts, data=json.dumps(data), js=COSTSJS)
 
 
 def method_section() -> str:

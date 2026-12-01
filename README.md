@@ -17,7 +17,7 @@ the textbook one.
 
 - [x] The training months: a fitted GARCH simulator and resampled history, checked against real months
 - [x] Deep hedging without costs: the network recovers the Black–Scholes delta
-- [x] With Indian costs: the network learns when not to trade
+- [x] With Indian costs: the network weighs trading cost against risk
 - [ ] Which risk the hedge fights: variance, expected shortfall or entropic risk
 - [ ] Choosing the training source and risk setting on 2015–2020
 - [ ] Once-only check on 2021–2026 against the delta band
@@ -83,9 +83,9 @@ from resampling the months (both hedges on the same months).
   is 8% below the strike with 20 days left (volatility 13%), where the delta and the Black–Scholes-trained
   network hold −0.99 and −0.98.
 
-### 3. With Indian costs the network beats every delta band on simulated months, but not on real ones
+### 3. With Indian costs the network has a steadier result than any delta band on simulated months, but not on real ones
 
-<a href="docs/img/costs.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/costs.png"><img src="docs/img/costs.gif" alt="Average result after costs against its spread on held-out simulated months: networks trained with five risk settings sit up and to the left of delta bands from daily hedging to a 0.1 band, for the call and the put" width="720"></picture></a>
+<a href="docs/img/costs.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/costs.png"><img src="docs/img/costs.gif" alt="Average result after costs against its spread on held-out simulated months: networks trained with five risk settings have smaller spreads than delta bands from daily hedging to a 0.1 band; for the put the wider bands have higher averages" width="720"></picture></a>
 
 Now every futures trade pays India's 2026 charges (STT 0.05% on sales, stamp duty on buys, exchange and
 SEBI fees, GST and ₹20 an order on a 10-lot book). With costs, the network must weigh saving money
@@ -93,22 +93,25 @@ against risk, so it is trained to maximise the average result minus λ/2 times i
 mostly cost-saving, to 8, mostly risk-cutting), with the hedge it already holds as an input. Its rivals:
 hedging to the Black–76 delta every day, or only when the delta has moved more than a band (0.01 to 0.1
 futures; the dhs/07 book uses 0.03 for the call and 0.01 for the put). Everything is scored on 10,000
-held-out source-A months, then on the 71 real 2015–2020 months, where nothing is chosen.
+held-out source-A months, then on the 71 real 2015–2020 months. Nothing here is chosen on the real
+months, but the dhs/07 band widths were chosen on these same months (dhs/03), which favours the bands.
 
-- **On simulated months every network beats every band.** Call: networks have spreads of 0.852–0.870% of
-  NIFTY and averages of −0.060 to −0.051%, against 0.894–0.904% and −0.070 to −0.056% for the bands. Put:
-  0.697–0.699% against 0.751–0.774%. The worst 5% of call months average −2.51% against −2.68 to −2.70%.
-- **The same gain shows up without costs.** Without costs the network already had a spread of 0.850%
-  against the delta's 0.887% on the same kind of months (finding 2), and futures cost only 0.02–0.05% of
-  NIFTY a month for every hedge here. The network still trades every day (18.9 times a month), in smaller
-  steps.
+- **On simulated months the networks are steadier than every band.** Call spreads 0.852–0.870% of NIFTY
+  against 0.894–0.904% for the bands; put 0.697–0.699% against 0.751–0.774%. The worst 5% of call months
+  average −2.51% against −2.68 to −2.70%.
+- **The averages don't always beat the bands.** Call: networks −0.060 to −0.051% against −0.070 to −0.056%
+  for the bands (band 0.1 beats λ 2, 4 and 8). Put: networks +0.001 to +0.006% against +0.001 to +0.015%;
+  bands of 0.02 and wider all average more than every network.
+- **A network trained without costs is nearly as steady.** Trained only to cut variance and then charged
+  the same costs, it has a spread of 0.853% (call) and 0.695% (put) on the same held-out months. Training
+  with costs mostly buys a little average: call −0.051% at λ 0.5 against −0.062% without. The network
+  still trades every day (18.9 times a month), in smaller steps.
 - **On the real months the networks are worse.** Call spreads 0.578–0.617% against 0.516–0.537% for the
-  bands; put 0.637–0.681% against 0.565–0.601%.
-- **The real book loses money with the network.** Call plus put, after futures and option costs: the dhs/07
-  band book makes +0.113% of NIFTY a month, the λ-1 network book +0.054%; the difference, −0.060%, has a
-  90% range of −0.144% to +0.016% over resampled months.
-- **The ceiling on cost savings is small.** The band book's futures cost on the real months is 0.039%
-  (call) plus 0.024% (put) of NIFTY a month: the most any hedge could save on futures costs.
+  bands; put 0.637–0.681% against 0.565–0.601%. Call plus put, after futures and option costs, the dhs/07
+  band book makes +0.113% of NIFTY a month and the λ-1 network book +0.054%; the difference, −0.060%,
+  has a 90% range of −0.144% to +0.016% over resampled months.
+- **Futures costs are small.** The band book pays 0.039% (call) plus 0.027% (put) = 0.066% of NIFTY a
+  month in futures costs on the real months, the most any hedge could save on them.
 
 ## Quick start
 
