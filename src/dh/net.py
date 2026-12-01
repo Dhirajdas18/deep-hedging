@@ -135,6 +135,25 @@ def mean_variance(lam: float):
     return loss
 
 
+def expected_shortfall(alpha: float):
+    """Loss = average loss in the worst (1 - alpha) of months: -mean of the lowest results
+    (% of F0). Taken on each training batch (1024 months at 95% -> the worst 51)."""
+    def loss(p: torch.Tensor, b: dict) -> torch.Tensor:
+        x = 100 * p / b["F"][:, 0]
+        n = max(1, int(round((1 - alpha) * len(x))))
+        return -torch.topk(x, n, largest=False).values.mean()
+    return loss
+
+
+def entropic(gamma: float):
+    """Loss = (1/gamma) log E[exp(-gamma x)], x in % of F0; for a normal x it equals
+    -mean + gamma/2 var."""
+    def loss(p: torch.Tensor, b: dict) -> torch.Tensor:
+        x = 100 * p / b["F"][:, 0]
+        return (torch.logsumexp(-gamma * x, 0) - math.log(len(x))) / gamma
+    return loss
+
+
 def variance_loss(p: torch.Tensor, b: dict) -> torch.Tensor:
     return (100 * p / b["F"][:, 0]).var()
 

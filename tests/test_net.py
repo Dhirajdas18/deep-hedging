@@ -98,3 +98,24 @@ def test_mean_variance_rewards_a_higher_mean():
     loss = net.mean_variance(1.0)
     assert loss(lo + 0.5, b) < loss(lo, b)
     assert torch.isclose(loss(lo, b), -lo.mean() + 0.5 * lo.var())
+
+
+def test_expected_shortfall_is_the_mean_of_the_worst_tail():
+    b = {"F": torch.full((20, 2), 100.0)}
+    p = torch.arange(20, dtype=torch.float64) - 5  # results -5 .. 14 (% of F0 = p here)
+    assert torch.isclose(net.expected_shortfall(0.9)(p, b), torch.tensor(4.5, dtype=p.dtype))
+    assert torch.isclose(net.expected_shortfall(0.95)(p, b), torch.tensor(5.0, dtype=p.dtype))
+
+
+def test_every_risk_measure_is_cash_invariant():
+    b = {"F": torch.full((500, 2), 100.0)}
+    p = torch.randn(500, generator=torch.Generator().manual_seed(1), dtype=torch.float64)
+    for loss in (net.mean_variance(4.0), net.expected_shortfall(0.95), net.entropic(4.0)):
+        assert torch.isclose(loss(p + 0.3, b), loss(p, b) - 0.3)
+
+
+def test_entropic_matches_mean_variance_for_a_normal_result():
+    b = {"F": torch.full((400_000, 2), 100.0)}
+    g = torch.Generator().manual_seed(2)
+    p = 0.2 + 0.5 * torch.randn(400_000, generator=g, dtype=torch.float64)
+    assert abs(float(net.entropic(2.0)(p, b) - net.mean_variance(2.0)(p, b))) < 5e-3
