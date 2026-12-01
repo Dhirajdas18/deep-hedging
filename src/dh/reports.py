@@ -495,3 +495,101 @@ def report_risk(out_dir: Path) -> dict:
 
 
 REPORTS["risk"] = report_risk
+
+
+def report_choose(out_dir: Path) -> dict:
+    """Which training source and risk setting, chosen on the 71 real 2015-2020 months by the rule in
+    runs/choice-rule.md: sources A (fitted GARCH) and B (5-day block bootstrap), the five risk
+    settings of dh/04, each scored as the dhs/07 book (call + put after futures and option costs).
+    The delta-band book is reported beside. Needs DH_LAKE_DIR and DH_IV_DIR."""
+    import torch
+
+    from dh import costs, months, net, sources
+
+    torch.set_num_threads(4)
+    close = sources.nifty_history()
+    r = sources.log_returns(close)
+    p = sources.fit_garch(r)
+    cases = data.month_cases()
+    nifty = data.nifty_close()
+    nifty = nifty[nifty.index < data.TEST_START]
+    h20 = {c["date"]: sources.hist20(nifty, c["date"]) for c in cases}
+    s0 = np.array([h20[c["date"]] for c in cases])
+    n_train, n_all = 50_000, 60_000
+    src = {"A": sources.simulate_garch(p, cases, s0, n_all, seed=12),
+           "B": sources.bootstrap(r, cases, n_all, seed=13)}
+    real = {k: _split(cases, k) for k in ("call", "put")}
+    br = {k: net.batch(v, np.array([h20[c["date"]] for c in v])) for k, v in real.items()}
+    opt = {k: np.array([100 * costs.option_cost(-1.0, float(bs.black76(
+        c["F"][0], c["K"], c["T"], data.R, c["vol"], k))) * np.exp(data.R * c["T"]) / c["F"][0]
+        for c in v]) for k, v in real.items()}
+
+    def book(hedge: dict) -> np.ndarray:
+        x = []
+        for k in ("call", "put"):
+            with torch.no_grad():
+                pk, _ = net.pnl(br[k], hedge[k], net.trade_cost_t)
+            x.append((100 * pk / br[k]["F"][:, 0]).double().numpy() - opt[k])
+        return x[0] + x[1]
+
+    def stats(x: np.ndarray) -> dict:
+        return {"mean": float(x.mean()), "sd": float(x.std(ddof=1)),
+                "t": float(x.mean() / x.std(ddof=1) * np.sqrt(len(x))),
+                "worst": float(x.min()), "fall": months.worst_fall(x)}
+
+    band = book({k: net.band(costs.BANDS[k]) for k in ("call", "put")})
+    rows, weights = [], {}
+    for s, ms in src.items():
+        train = {}
+        for k in ("call", "put"):
+            v = _split(ms, k)[:n_train]
+            train[k] = net.batch(v, np.array([h20[c["date"]] for c in v]))
+        for name, f, a in RISKS:
+            nets = {k: net.train(train[k], k, loss=getattr(net, f)(a), cost=net.trade_cost_t)
+                    for k in ("call", "put")}
+            x = book(nets)
+            rows.append({"name": f"{s}, {name}", **stats(x), "book": x.tolist()})
+            weights[f"{s}, {name}"] = {k: net.export(m) for k, m in nets.items()}
+    pick = months.choose(rows)
+    res = {}
+    for row in rows:
+        ok = row["mean"] > 0 and row["fall"] <= 24 * row["mean"]
+        res[f"real 2015-2020 book, {row['name']}"] = (
+            f"mean {row['mean']:+.3f}% a month, spread {row['sd']:.3f}, t {row['t']:.2f}, "
+            f"worst month {row['worst']:+.3f}, worst fall {row['fall']:.3f} "
+            f"(limit {24 * row['mean']:.3f}): "
+            f"{'qualifies' if ok else 'out'}")
+    b = stats(band)
+    res["real 2015-2020 band book (reported beside)"] = (
+        f"mean {b['mean']:+.3f}, spread {b['sd']:.3f}, t {b['t']:.2f}, "
+        f"worst month {b['worst']:+.3f}, worst fall {b['fall']:.3f}")
+    d = np.array(pick["book"]) - band
+    rng = np.random.default_rng(5)
+    lo, hi = np.percentile(d[rng.integers(len(d), size=(5000, len(d)))].mean(axis=1), [5, 95])
+    res["chosen"] = (f"{pick['name']}; chosen minus band {d.mean():+.3f}% a month, 90% range over "
+                     f"resampled months {lo:+.3f} to {hi:+.3f}")
+    _write("choose", {"rows": rows, "band": band.tolist(),
+                      "band_stats": b, "chosen": pick["name"], "weights": weights[pick["name"]],
+                      "dates": [f"{c['date']:%Y-%m}" for c in real["call"]],
+                      "diff_lo": float(lo), "diff_hi": float(hi)})
+
+    # chart: running sum of the book, chosen and band highlighted, the rest muted
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    t = np.arange(1, len(band) + 1)
+    for row in rows:
+        if row is not pick:
+            ax.plot(t, np.cumsum(row["book"]), color=plots.MUTED, lw=1, alpha=0.6)
+    ax.plot(t, np.cumsum(band), color=plots.SERIES[1], lw=2, label="Delta band (dhs/07)")
+    ax.plot(t, np.cumsum(pick["book"]), color=plots.SERIES[0], lw=2.2,
+            label=f"Chosen: {pick['name']}")
+    ax.set_xlabel("Months since January 2015")
+    ax.set_ylabel("Running sum, % of NIFTY")
+    ax.legend(loc="upper left", frameon=False)
+    ax.set_title("Real 2015–2020 months, call + put after all costs (grey: the other 9 candidates)",
+                 loc="left", fontsize=10)
+    fig.tight_layout()
+    plots.save(fig, out_dir, "choose")
+    return res
+
+
+REPORTS["choose"] = report_choose
