@@ -7,7 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from dh import plots
+from dh import bs, data, plots
 
 DOCS = Path("docs/data")
 SEED_A, SEED_B, GROUPS = 1, 2, 200
@@ -37,7 +37,7 @@ def report_months(out_dir: Path) -> dict:
     simulated months per real 2015-2020 option month from it (A) and from 5-day blocks of the
     same returns (B); compare each statistic's real median with the 5-95% band of the median
     over 200 same-sized groups. Needs DH_LAKE_DIR and DH_IV_DIR."""
-    from dh import data, months, sources
+    from dh import months, sources
 
     close = sources.nifty_history()
     r = sources.log_returns(close)
@@ -117,3 +117,129 @@ def report_months(out_dir: Path) -> dict:
 
 
 REPORTS = {"months": report_months}
+
+
+def _split(cases: list[dict], kind: str) -> list[dict]:
+    return [c for c in cases if c["kind"] == kind]
+
+
+def _hedge_stats(b: dict, hedger) -> dict:
+    """Spread of hedged P&L (% of F0) for a network or the delta, and mean |net - delta|."""
+    import torch
+
+    from dh import net
+
+    with torch.no_grad():
+        p, _ = net.pnl(b, hedger)
+        pct = 100 * p / b["F"][:, 0]
+        out = {"sd": float(pct.std()), "mean": float(pct.mean()), "_pct": pct.double().numpy()}
+        if not isinstance(hedger, torch.nn.Module):
+            return out
+        diffs, held = [], torch.zeros_like(b["F"][:, 0])
+        for k in range(b["F"].shape[1] - 1):
+            live = b["t"][:, k] < b["T"]
+            d_net = hedger(net.features(b, k, held))
+            diffs.append((d_net - net.bs_delta(b, k, held)).abs()[live])
+            held = d_net
+        out["gap"] = float(torch.cat(diffs).mean())
+    return out
+
+
+def _ratio_band(a: np.ndarray, b: np.ndarray, n: int = 5000, seed: int = 3) -> tuple:
+    """5-95% range of sd(a)/sd(b) over months resampled together (paired)."""
+    rng = np.random.default_rng(seed)
+    i = rng.integers(len(a), size=(n, len(a)))
+    r = a[i].std(axis=1, ddof=1) / b[i].std(axis=1, ddof=1)
+    return float(np.percentile(r, 5)), float(np.percentile(r, 95))
+
+
+def report_nocost(out_dir: Path) -> dict:
+    """Deep hedging without costs. One network per option type, trained to minimise the variance
+    of hedged P&L on 50,000 months, scored on 10,000 held-out months: (1) Black-Scholes months
+    at each copied month's sold vol, where the answer is the Black-76 delta; (2) source A months;
+    then (3) the real 2015-2020 months. Needs DH_LAKE_DIR and DH_IV_DIR."""
+    import torch
+
+    from dh import net, sources
+
+    torch.set_num_threads(4)
+    close = sources.nifty_history()
+    p = sources.fit_garch(sources.log_returns(close))
+    cases = data.month_cases()
+    nifty = data.nifty_close()
+    nifty = nifty[nifty.index < data.TEST_START]
+    h20 = {c["date"]: sources.hist20(nifty, c["date"]) for c in cases}
+    s0 = np.array([h20[c["date"]] for c in cases])
+    n_train, n_test = 50_000, 10_000
+    worlds = {"Black-Scholes": sources.gbm(cases, n_train + n_test, seed=11),
+              "A": sources.simulate_garch(p, cases, s0, n_train + n_test, seed=12)}
+    res, weights, stats = {}, {}, {}
+    for w, months in worlds.items():
+        for kind in ("call", "put"):
+            ms = _split(months, kind)
+            hs = np.array([h20[c["date"]] for c in ms])
+            train = net.batch(ms[:n_train], hs[:n_train])
+            test = net.batch(ms[n_train:], hs[n_train:])
+            model = net.train(train, kind)
+            weights[f"{w}|{kind}"] = net.export(model)
+            sn, sd = _hedge_stats(test, model), _hedge_stats(test, net.bs_delta)
+            real = _split(cases, kind)
+            br = net.batch(real, np.array([h20[c["date"]] for c in real]))
+            rn, rd = _hedge_stats(br, model), _hedge_stats(br, net.bs_delta)
+            lo, hi = _ratio_band(rn.pop("_pct"), rd.pop("_pct"))
+            sn.pop("_pct"), sd.pop("_pct")
+            stats[f"{w}|{kind}"] = {"held_out": {"net": sn, "delta": sd},
+                                    "real": {"net": rn, "delta": rd, "ratio_lo": lo,
+                                             "ratio_hi": hi}}
+            res[f"trained on {w}, {kind}"] = (
+                f"held-out spread {sn['sd']:.3f}% vs delta {sd['sd']:.3f}% (mean |net - delta| "
+                f"{sn['gap']:.3f}); real 2015-2020 ({len(real)}) spread {rn['sd']:.3f}% vs delta "
+                f"{rd['sd']:.3f}% (gap {rn['gap']:.3f}); real spread ratio net/delta "
+                f"{rn['sd'] / rd['sd']:.2f}, 90% range over resampled months {lo:.2f} to {hi:.2f}")
+    _write("nocost", {"weights": weights, "stats": stats})
+    far = torch.tensor([[12 * 20 / 365, -0.08, 0.13, 0.13, 0.0]])
+    for w in worlds:
+        for kind in ("call", "put"):
+            m = net.Hedger(kind)
+            _load_weights(m, weights[f"{w}|{kind}"])
+            with torch.no_grad():
+                res[f"8% below the strike, 20 days left, vol 13%: trained on {w}, {kind}"] = (
+                    f"network {m(far).item():+.2f}, delta "
+                    f"{float(bs.delta(np.exp(-0.08), 1.0, 20 / 365, data.R, 0.13, kind)):+.2f}")
+
+    # chart: learned hedge against the delta across moneyness, 20 and 5 days left
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), sharey=True)
+    mk = np.linspace(-0.08, 0.08, 81)
+    for ax, kind in zip(axes, ("call", "put"), strict=True):
+        for days_left, ls in ((20, "-"), (5, "--")):
+            T = days_left / 365
+            x = torch.tensor(np.c_[np.full_like(mk, 12 * T), mk, np.full_like(mk, 0.13),
+                                   np.full_like(mk, 0.13), np.zeros_like(mk)], dtype=torch.float32)
+            delta = bs.delta(np.exp(mk), 1.0, T, data.R, 0.13, kind)
+            ax.plot(100 * mk, delta, color=plots.MUTED, lw=2.4, ls=ls)
+            for w, col in (("Black-Scholes", plots.SERIES[0]), ("A", plots.SERIES[1])):
+                m = net.Hedger(kind)
+                _load_weights(m, weights[f"{w}|{kind}"])
+                with torch.no_grad():
+                    ax.plot(100 * mk, m(x).numpy(), color=col, lw=1.6, ls=ls)
+        ax.set_title(f"{'At-the-money call' if kind == 'call' else '95% put'}", loc="left")
+        ax.set_xlabel("NIFTY futures above the strike (%)")
+    axes[0].set_ylabel("Futures held per option")
+    fig.suptitle("Grey: Black-76 delta · blue: trained on Black-Scholes months · orange: trained "
+                 "on source A · solid 20 days left, dashed 5 (vol 13%)", x=0.01, ha="left",
+                 fontsize=9)
+    plots.save(fig, out_dir, "nocost")
+    return res
+
+
+def _load_weights(model, w: dict) -> None:
+    import torch
+
+    layers = [m for m in model.body if isinstance(m, torch.nn.Linear)]
+    with torch.no_grad():
+        for m, lw in zip(layers, w["layers"], strict=True):
+            m.weight.copy_(torch.tensor(lw["W"]))
+            m.bias.copy_(torch.tensor(lw["b"]))
+
+
+REPORTS["nocost"] = report_nocost

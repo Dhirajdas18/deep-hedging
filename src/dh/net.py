@@ -20,6 +20,7 @@ from torch import nn
 from dh import bs, data
 
 N_IN = 5
+SCALE = (1.0, 10.0, 5.0, 5.0, 1.0)  # brings the inputs to similar sizes before the first layer
 
 
 def _vol_path(F: np.ndarray, h20: float) -> np.ndarray:
@@ -71,6 +72,7 @@ class Hedger(nn.Module):
                                   nn.SiLU(), nn.Linear(width, 1))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = x * torch.tensor(SCALE, dtype=x.dtype)
         return self.sign * torch.sigmoid(self.body(x)).squeeze(-1)
 
 
@@ -103,12 +105,14 @@ def variance_loss(p: torch.Tensor, b: dict) -> torch.Tensor:
     return (100 * p / b["F"][:, 0]).var()
 
 
-def train(b: dict, kind: str, loss=variance_loss, epochs: int = 60, batch_size: int = 4096,
-          lr: float = 1e-3, seed: int = 20261201, cost=None) -> Hedger:
+def train(b: dict, kind: str, loss=variance_loss, epochs: int = 100, batch_size: int = 1024,
+          lr: float = 3e-3, seed: int = 20261201, cost=None) -> Hedger:
+    """Adam with the learning rate decaying to zero along a cosine over all steps."""
     torch.manual_seed(seed)
     net = Hedger(kind)
     opt = torch.optim.Adam(net.parameters(), lr=lr)
     n = b["F"].shape[0]
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * -(-n // batch_size))
     g = torch.Generator().manual_seed(seed)
     for _ in range(epochs):
         for idx in torch.randperm(n, generator=g).split(batch_size):
@@ -117,11 +121,13 @@ def train(b: dict, kind: str, loss=variance_loss, epochs: int = 60, batch_size: 
             opt.zero_grad()
             loss(p, sub).backward()
             opt.step()
+            sched.step()
     return net
 
 
 def export(net: Hedger) -> dict:
     """Weights as plain lists, for the browser."""
     layers = [m for m in net.body if isinstance(m, nn.Linear)]
-    return {"sign": net.sign, "layers": [{"W": m.weight.detach().double().tolist(),
-                                          "b": m.bias.detach().double().tolist()} for m in layers]}
+    return {"sign": net.sign, "scale": list(SCALE),
+            "layers": [{"W": m.weight.detach().double().tolist(),
+                        "b": m.bias.detach().double().tolist()} for m in layers]}

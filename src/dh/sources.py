@@ -139,3 +139,19 @@ def hist20(close: pd.Series, d0) -> float:
     """Daily volatility of NIFTY's last 20 log returns up to and including d0."""
     r = log_returns(close[close.index <= d0]).iloc[-20:]
     return float(np.sqrt((r**2).mean()))
+
+
+def gbm(cases: list[dict], n: int, seed: int) -> list[dict]:
+    """n paths (2n option cases) of Black-Scholes months: each copies a real month and moves at
+    that month's call's sold vol, with no drift (calendar time, as Black-76 prices it)."""
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(_pairs(cases), size=n)
+    steps = max(len(c["F"]) for c in cases) - 1
+    z = rng.standard_normal((n, steps))
+    x = np.zeros((n, steps))
+    for j, m in enumerate(idx):
+        c = cases[2 * m]
+        dt = np.diff(c["t"])
+        s = c["vol"] * np.sqrt(dt)
+        x[j, : len(dt)] = s * z[j, : len(dt)] - 0.5 * s**2
+    return _months(cases, x, idx)

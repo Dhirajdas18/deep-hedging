@@ -16,7 +16,7 @@ the textbook one.
 ## Features
 
 - [x] The training months: a fitted GARCH simulator and resampled history, checked against real months
-- [ ] Deep hedging without costs: the network recovers the Black–Scholes delta
+- [x] Deep hedging without costs: the network recovers the Black–Scholes delta
 - [ ] With Indian costs: the network learns when not to trade
 - [ ] Which risk the hedge fights: variance, expected shortfall or entropic risk
 - [ ] Choosing the training source and risk setting on 2015–2020
@@ -56,11 +56,37 @@ simulated months (a month's call and put share one path, in the real data and in
 - **Real tails sit inside A's wide range.** Excess kurtosis of all real days is 25.1 (March 2020); A's
   groups range from 2.4 to 35.9, B's from 2.5 to 17.4.
 
+### 2. Without costs, the network learns the Black–Scholes delta; trained on source A it hedges A's months better but not real ones
+
+<a href="docs/img/nocost.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/nocost.png"><img src="docs/img/nocost.gif" alt="Futures held per option across NIFTY's distance from the strike, at 20 and 5 days left: the Black-76 delta, the network trained on Black-Scholes months and the network trained on source A" width="720"></picture></a>
+
+Deep hedging (Buehler, Gonon, Teichmann and Wood, 2019) replaces the hedging formula with a small
+network: at each close it sees the time left, how far NIFTY's futures are from the strike, the
+volatility the option was sold at, NIFTY's trailing 20-day volatility and the hedge already held, and
+answers with the number of futures to hold (0 to 1 for the call, −1 to 0 for the put). It is trained by
+making the hedged result of 50,000 months as steady as possible (smallest variance), here with no
+trading costs, and scored on 10,000 months it never saw. One network per option. First the sanity
+check: on Black–Scholes months (constant volatility at the sold level) the best answer is the
+Black–76 delta. Then source A's months, and the 71 real 2015–2020 months, where the 90% range comes
+from resampling the months (both hedges on the same months).
+
+- **On Black–Scholes months it finds the delta.** Call: 0.010 futures from the delta on average, spread of
+  the hedged result 0.429% of NIFTY against the delta's 0.425%. Put: 0.024 away, 0.312% against 0.332%
+  (a once-a-day hedge can beat the delta, which is only best when hedging never stops).
+- **On source A's months it beats the delta.** Spread 0.850% against 0.887% for the call and 0.693%
+  against 0.743% for the put, on held-out months.
+- **On the real months it is no better.** Trained on A: spread 0.572% against the delta's 0.516% for the
+  call (ratio 1.11, 90% range 0.97 to 1.33) and 0.628% against 0.561% for the put (1.12, 0.89 to 1.35).
+  Trained on Black–Scholes months: ratios 0.99 (0.95 to 1.04) and 1.05 (0.95 to 1.16). Every range
+  includes 1: 71 months can't tell these hedges apart.
+- **Far from the strike it guesses.** The put trained on A holds −0.70 futures when NIFTY is 8% below the
+  strike with 20 days left (volatility 13%), where the delta holds −0.99; months that far down are rare in training.
+
 ## Quick start
 
 ```bash
 uv sync
-DH_LAKE_DIR=/path/to/lake uv run dh report months   # topics: months
+DH_LAKE_DIR=/path/to/lake uv run dh report months   # topics: months, nocost
 uv run python scripts/build_site.py                  # the lab page -> site/index.html
 uv run pytest -q
 ```
@@ -76,6 +102,8 @@ folder holding `market.parquet` with NIFTY's daily close. Neither is committed.
 - `src/dh/costs.py`: Indian futures and option costs at 2026 rates, and the delta-band hedge to beat.
 - `src/dh/sources.py`: NIFTY 2007–2014 (lake + Yahoo Finance), the GJR-GARCH fit and simulator (A) and
   the 5-day block bootstrap (B).
+- `src/dh/net.py`: the hedging network (inputs, P&L, training); `src/dh/hedger.js`: the same network
+  and the Black–76 delta in the browser.
 - `src/dh/months.py`: real vs simulated month statistics; `src/dh/reports.py`: `dh report <topic>`.
 - `src/dh/site.py`, `src/dh/page.html`: the lab page.
 - Conventions: money in rupees per unit of NIFTY, results in % of NIFTY's value; one hedge decision per

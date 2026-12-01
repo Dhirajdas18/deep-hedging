@@ -70,3 +70,14 @@ def test_call_and_put_share_one_simulated_path():
             assert (c["kind"], p["kind"]) == ("call", "put") and np.array_equal(c["F"], p["F"])
     with pytest.raises(ValueError, match="pairs"):
         sources.bootstrap(pd.Series(np.zeros(300)), cases[:3], 5, seed=1)
+
+
+def test_gbm_months_are_martingales_at_the_sold_vol():
+    cases = _cases(days=22)
+    m = sources.gbm(cases, 20000, seed=5)
+    calls = m[0::2]
+    g = np.array([c["F"][-1] / c["F"][0] for c in calls])
+    assert abs(g.mean() - 1) < 2e-3
+    r = np.array([np.diff(np.log(c["F"])) for c in calls])
+    dt = np.diff(cases[0]["t"])
+    assert np.isclose(r.var(axis=0).mean() / dt.mean(), 0.15**2, rtol=0.03)

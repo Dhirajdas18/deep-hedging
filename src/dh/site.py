@@ -19,6 +19,9 @@ ICON = (
 HERE = Path(__file__).parent
 MONTHS = Template((HERE / "months.html").read_text(encoding="utf-8"))
 MONTHSJS = (HERE / "months.js").read_text(encoding="utf-8")
+NOCOST = Template((HERE / "nocost.html").read_text(encoding="utf-8"))
+NOCOSTJS = (HERE / "nocost.js").read_text(encoding="utf-8")
+HEDGERJS = (HERE / "hedger.js").read_text(encoding="utf-8")
 DATA = Path("docs/data")
 PAGE = Template((HERE / "page.html").read_text(encoding="utf-8"))
 REPO = "https://github.com/Dhirajdas18/deep-hedging"
@@ -54,6 +57,24 @@ def months_section() -> str:
                              js=MONTHSJS)
 
 
+def nocost_section() -> str:
+    d = _load("nocost")
+    if d is None:
+        return '<p class="note">The no-cost network is being trained.</p>'
+    st = d["stats"]
+    name = {"Black-Scholes": "Black–Scholes months", "A": "source A"}
+    rows = "".join(
+        f'<tr><th scope="row"><span class="text">{name[k.split("|")[0]]}, {k.split("|")[1]}</span>'
+        f"</th><td>{v['held_out']['net']['sd']:.3f}</td><td>{v['held_out']['delta']['sd']:.3f}</td>"
+        f"<td>{v['real']['net']['sd']:.3f}</td><td>{v['real']['delta']['sd']:.3f}</td></tr>"
+        for k, v in st.items())
+    gap = max(st[f"Black-Scholes|{k}"]["held_out"]["net"]["gap"] for k in ("call", "put"))
+    headline = (f"Trained on Black–Scholes months, the network lands within {gap:.3f} futures of "
+                "the textbook delta on average, as theory says it should.")
+    return NOCOST.substitute(headline=headline, rows=rows, hedgerjs=HEDGERJS, js=NOCOSTJS,
+                             data=json.dumps({"weights": d["weights"]}))
+
+
 def method_section() -> str:
     return """<ul class="plain">
 <li>The sold options are real: each month-end, NIFTY’s monthly at-the-money call and 95% put, 20–45
@@ -71,6 +92,12 @@ SECTIONS = [
         "Made-up months the network trains on, beside the real months it will be judged on. "
         "Research only, not investment advice.",
         months_section,
+    ),
+    (
+        "Deep hedging without costs",
+        "A network learns how many futures to hold against a sold option, with no trading costs. "
+        "Research only, not investment advice.",
+        nocost_section,
     ),
     (
         "Method and caveats",
